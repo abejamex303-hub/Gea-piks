@@ -6,7 +6,6 @@
         android:label="Gea Picks"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-
         <activity
             android:name="com.geapicks.app.MainActivity"
             android:exported="true">
@@ -15,6 +14,5 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
     </application>
 </manifest>
