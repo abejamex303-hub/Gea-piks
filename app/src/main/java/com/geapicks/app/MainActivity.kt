@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +36,7 @@ private val Gold = Color(0xFFD6B66A)
 private val White = Color(0xFFF5F3ED)
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -49,44 +51,21 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun GeaPicksApp() {
 
+    val context = LocalContext.current
+
     var selectedMode by remember { mutableStateOf("") }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var photoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             selectedUri = uri
+            errorMessage = ""
         }
-    }
-
-    LaunchedEffect(selectedUri) {
-        val uri = selectedUri
-
-        if (uri != null) {
-            loading = true
-
-            photoBitmap = withContext(Dispatchers.IO) {
-                try {
-                    val stream = launcherContextResolver(uri)
-                    stream
-                } catch (e: Exception) {
-                    null
-                }
-            }
-
-            loading = false
-        } else {
-            photoBitmap = null
-        }
-    }
-
-    val context = androidx.compose.ui.platform.LocalContext.current
-
-    LaunchedEffect(selectedUri, context) {
-        // La carga se realiza en el bloque inferior.
     }
 
     val imageLauncher: () -> Unit = {
@@ -95,6 +74,42 @@ fun GeaPicksApp() {
                 ActivityResultContracts.PickVisualMedia.ImageOnly
             )
         )
+    }
+
+    LaunchedEffect(selectedUri) {
+
+        val uri = selectedUri
+
+        if (uri != null) {
+
+            loading = true
+            photoBitmap = null
+
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver
+                        .openInputStream(uri)
+                        ?.use { stream ->
+                            BitmapFactory.decodeStream(stream)
+                        }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+
+            photoBitmap = result
+
+            errorMessage = if (result == null) {
+                "No se pudo cargar la fotografía."
+            } else {
+                ""
+            }
+
+            loading = false
+
+        } else {
+            photoBitmap = null
+        }
     }
 
     Column(
@@ -132,36 +147,36 @@ fun GeaPicksApp() {
             Spacer(modifier = Modifier.height(22.dp))
 
             HomeOption(
-                "📸",
-                "Foto carnet",
-                "DNI, pasaporte y formato 4x4"
+                icon = "📸",
+                title = "Foto carnet",
+                description = "DNI, pasaporte y formato 4x4"
             ) {
                 selectedMode = "Foto carnet"
                 imageLauncher()
             }
 
             HomeOption(
-                "✨",
-                "Editor inteligente",
-                "Mejorá luz, color y nitidez"
+                icon = "✨",
+                title = "Editor inteligente",
+                description = "Mejorá luz, color y nitidez"
             ) {
                 selectedMode = "Editor inteligente"
                 imageLauncher()
             }
 
             HomeOption(
-                "🖼️",
-                "Estudio fotográfico",
-                "Fondos y retoques profesionales"
+                icon = "🖼️",
+                title = "Estudio fotográfico",
+                description = "Fondos y retoques profesionales"
             ) {
                 selectedMode = "Estudio fotográfico"
                 imageLauncher()
             }
 
             HomeOption(
-                "🖨️",
-                "Imprimir fotografías",
-                "Prepará tus fotos para imprimir"
+                icon = "🖨️",
+                title = "Imprimir fotografías",
+                description = "Prepará tus fotos para imprimir"
             ) {
                 selectedMode = "Imprimir fotografías"
                 imageLauncher()
@@ -179,15 +194,19 @@ fun GeaPicksApp() {
             Spacer(modifier = Modifier.height(20.dp))
 
             when {
+
                 loading -> {
+
                     CircularProgressIndicator(color = Gold)
+
                     Text(
-                        "Cargando fotografía...",
+                        text = "Cargando fotografía...",
                         color = White
                     )
                 }
 
                 photoBitmap != null -> {
+
                     Image(
                         bitmap = photoBitmap!!.asImageBitmap(),
                         contentDescription = "Fotografía seleccionada",
@@ -200,22 +219,24 @@ fun GeaPicksApp() {
                     Spacer(modifier = Modifier.height(20.dp))
 
                     Text(
-                        "Fotografía cargada correctamente",
+                        text = "Fotografía cargada correctamente",
                         color = Gold
                     )
                 }
 
-                selectedUri == null -> {
+                errorMessage.isNotEmpty() -> {
+
                     Text(
-                        "Seleccioná una fotografía de tu galería.",
-                        color = White
+                        text = errorMessage,
+                        color = Color.Red
                     )
                 }
 
                 else -> {
+
                     Text(
-                        "No se pudo cargar la fotografía.",
-                        color = Color.Red
+                        text = "Seleccioná una fotografía de tu galería.",
+                        color = White
                     )
                 }
             }
@@ -230,21 +251,24 @@ fun GeaPicksApp() {
                 )
             ) {
                 Text(
-                    "Elegir otra fotografía",
+                    text = "Elegir otra fotografía",
                     color = Dark
                 )
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             OutlinedButton(
                 onClick = {
                     selectedMode = ""
                     selectedUri = null
                     photoBitmap = null
+                    errorMessage = ""
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    "Volver al inicio",
+                    text = "Volver al inicio",
                     color = White
                 )
             }
@@ -268,6 +292,7 @@ fun HomeOption(
     description: String,
     onClick: () -> Unit
 ) {
+
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -278,10 +303,12 @@ fun HomeOption(
             containerColor = Panel
         )
     ) {
+
         Row(
             modifier = Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             Text(
                 text = icon,
                 fontSize = 28.sp
@@ -290,6 +317,7 @@ fun HomeOption(
             Spacer(modifier = Modifier.width(16.dp))
 
             Column {
+
                 Text(
                     text = title,
                     color = White,
