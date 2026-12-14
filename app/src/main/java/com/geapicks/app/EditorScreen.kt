@@ -59,6 +59,10 @@ fun EditorScreen(
     var cropPreviewWidthPx by remember { mutableFloatStateOf(0f) }
     var saving by remember { mutableStateOf(false) }
     var autoEnhancing by remember { mutableStateOf(false) }
+    var retouchPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var noiseReduction by remember { mutableFloatStateOf(0.18f) }
+    var sharpness by remember { mutableFloatStateOf(0.25f) }
+    var applyingRetouch by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
     var faceMessage by remember { mutableStateOf("") }
     var removingBackground by remember { mutableStateOf(false) }
@@ -71,6 +75,7 @@ fun EditorScreen(
     var message by remember { mutableStateOf("") }
 
     fun applyBackground(color: Int?, blur: Boolean, label: String, custom: Bitmap? = null) {
+        retouchPreview = null
         removingBackground = true
         backgroundMessage = "Aplicando fondo $label en el dispositivo..."
         scope.launch {
@@ -131,7 +136,7 @@ fun EditorScreen(
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     try {
-                        val edited = renderEditedBitmap(backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation, cropRatio, cropZoom, cropOffsetX, cropOffsetY, cropPreviewWidthPx)
+                        val edited = renderEditedBitmap(retouchPreview ?: backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation, cropRatio, cropZoom, cropOffsetX, cropOffsetY, cropPreviewWidthPx)
                         context.contentResolver.openOutputStream(uri)?.use { output ->
                             edited.compress(Bitmap.CompressFormat.JPEG, 95, output)
                         } ?: false
@@ -161,7 +166,7 @@ fun EditorScreen(
             shape = RoundedCornerShape(18.dp)
         ) {
             Image(
-                bitmap = (backgroundPreview ?: bitmap).asImageBitmap(),
+                bitmap = (retouchPreview ?: backgroundPreview ?: bitmap).asImageBitmap(),
                 contentDescription = "Vista previa de la fotografía",
                 modifier = Modifier
                      .fillMaxWidth()
@@ -336,6 +341,45 @@ fun EditorScreen(
             ) { Text("Restaurar fondo original", color = EditorWhite) }
         }
 
+        Spacer(Modifier.height(18.dp))
+        Text("RETOQUE Y CALIDAD", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Reducción de ruido y nitidez con procesamiento clásico en el teléfono. No altera los rasgos del rostro.",
+            color = EditorWhite.copy(alpha = 0.58f),
+            fontSize = 11.sp
+        )
+        EditorSlider("Reducción de ruido", noiseReduction, 0f, 0.6f) { noiseReduction = it }
+        EditorSlider("Nitidez", sharpness, 0f, 1.2f) { sharpness = it }
+        Button(
+            onClick = {
+                applyingRetouch = true
+                message = "Aplicando retoque en el dispositivo..."
+                scope.launch {
+                    val result = withContext(Dispatchers.Default) {
+                        PhotoRetouchEngine.apply(backgroundPreview ?: bitmap, noiseReduction, sharpness)
+                    }
+                    retouchPreview = result
+                    applyingRetouch = false
+                    message = "Retoque aplicado. Podés guardar o seguir ajustando."
+                }
+            },
+            enabled = !applyingRetouch && !saving && !autoEnhancing && !removingBackground && !detectingFaces && !loadingCustomBackground,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+        ) {
+            Text(if (applyingRetouch) "Procesando retoque..." else "Aplicar retoque", color = EditorDark)
+        }
+        TextButton(
+            onClick = {
+                retouchPreview = null
+                noiseReduction = 0.18f
+                sharpness = 0.25f
+                message = "Se quitó el retoque aplicado."
+            },
+            enabled = retouchPreview != null && !applyingRetouch && !saving,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Quitar retoque", color = EditorWhite) }
+
         Spacer(Modifier.height(16.dp))
         Text("RECORTE PARA CARNET", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text("Elegí el formato. El encuadre se aplica al centro y no modifica los rasgos del rostro.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
@@ -375,6 +419,9 @@ fun EditorScreen(
                     cropOffsetX = 0f
                     cropOffsetY = 0f
                     backgroundPreview = null
+                    retouchPreview = null
+                    noiseReduction = 0.18f
+                    sharpness = 0.25f
                     backgroundMessage = ""
                     message = ""
                 },
