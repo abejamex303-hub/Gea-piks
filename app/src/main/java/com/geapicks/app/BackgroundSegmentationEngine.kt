@@ -57,6 +57,8 @@ object BackgroundSegmentationEngine {
                             source.width, source.height, Bitmap.Config.ARGB_8888
                         )
                         val sourceRow = IntArray(source.width)
+                        val aboveRow = IntArray(source.width)
+                        val belowRow = IntArray(source.width)
                         val backgroundRow = IntArray(source.width)
                         val outputRow = IntArray(source.width)
                         val bgRed = backgroundColor?.let { Color.red(it) } ?: 0
@@ -65,6 +67,8 @@ object BackgroundSegmentationEngine {
 
                         for (y in 0 until source.height) {
                             source.getPixels(sourceRow, 0, source.width, 0, y, source.width, 1)
+                            source.getPixels(aboveRow, 0, source.width, 0, (y - 1).coerceAtLeast(0), source.width, 1)
+                            source.getPixels(belowRow, 0, source.width, 0, (y + 1).coerceAtMost(source.height - 1), source.width, 1)
                             if (background != null) {
                                 background.getPixels(backgroundRow, 0, source.width, 0, y, source.width, 1)
                             }
@@ -93,8 +97,8 @@ object BackgroundSegmentationEngine {
                                 // This lets us reject grey background fragments without hard-cutting strands.
                                 val left = sourceRow[(x - 1).coerceAtLeast(0)]
                                 val right = sourceRow[(x + 1).coerceAtMost(source.width - 1)]
-                                val up = if (y > 0) source.getPixel(x, y - 1) else original
-                                val down = if (y < source.height - 1) source.getPixel(x, y + 1) else original
+                                val up = aboveRow[x]
+                                val down = belowRow[x]
                                 fun colorDistance(a: Int, b: Int): Int {
                                     return kotlin.math.abs(Color.red(a) - Color.red(b)) +
                                         kotlin.math.abs(Color.green(a) - Color.green(b)) +
