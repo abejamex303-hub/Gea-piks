@@ -2,6 +2,7 @@ package com.geapicks.app
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,6 +41,19 @@ private val PrintWhite = Color(0xFFF5F3ED)
 private data class PrintPlacement(val left: Float, val top: Float, val width: Float, val height: Float)
 private data class PrintGrid(val columns: Int, val rows: Int, val capacity: Int, val placements: List<PrintPlacement>)
 
+private fun centeredCrop(bitmap: Bitmap, targetRatio: Float): Rect {
+    val sourceRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
+    return if (sourceRatio > targetRatio) {
+        val width = (bitmap.height * targetRatio).toInt().coerceIn(1, bitmap.width)
+        val left = (bitmap.width - width) / 2
+        Rect(left, 0, left + width, bitmap.height)
+    } else {
+        val height = (bitmap.width / targetRatio).toInt().coerceIn(1, bitmap.height)
+        val top = (bitmap.height - height) / 2
+        Rect(0, top, bitmap.width, top + height)
+    }
+}
+
 private fun createPrintGrid(photoWidthCm: Float, photoHeightCm: Float, marginCm: Float, gapCm: Float): PrintGrid {
     val photoW = photoWidthCm * POINTS_PER_CM
     val photoH = photoHeightCm * POINTS_PER_CM
@@ -71,6 +85,9 @@ fun PrintLayoutScreen(bitmap: Bitmap, onBack: () -> Unit) {
     val grid = remember(photoWidth, photoHeight, margin, gap) { createPrintGrid(photoWidth, photoHeight, margin, gap) }
     val pages = (copies.toInt() + grid.capacity - 1) / grid.capacity
     val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+    val sourceCrop = remember(bitmap, photoWidth, photoHeight) { centeredCrop(bitmap, photoWidth / photoHeight) }
+    val sourceCropOffset = IntOffset(sourceCrop.left, sourceCrop.top)
+    val sourceCropSize = IntSize(sourceCrop.width(), sourceCrop.height())
 
     val savePdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) {
@@ -80,22 +97,26 @@ fun PrintLayoutScreen(bitmap: Bitmap, onBack: () -> Unit) {
                 val success = withContext(Dispatchers.IO) {
                     var document: PdfDocument? = null
                     try {
-                        document = PdfDocument()
+                        val pdf = PdfDocument()
+                        document = pdf
+                        val sourceRect = centeredCrop(bitmap, photoWidth / photoHeight)
                         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                         var remaining = copies.toInt()
                         for (pageNumber in 1..pages) {
                             val info = PdfDocument.PageInfo.Builder(A4_WIDTH_PT.toInt(), A4_HEIGHT_PT.toInt(), pageNumber).create()
-                            val page = document.startPage(info)
+                            val page = pdf.startPage(info)
                             page.canvas.drawColor(android.graphics.Color.WHITE)
                             val onPage = minOf(remaining, grid.capacity)
                             for (index in 0 until onPage) {
                                 val p = grid.placements[index]
-                                page.canvas.drawBitmap(bitmap, null, RectF(p.left, p.top, p.left + p.width, p.top + p.height), paint)
+                                page.canvas.drawBitmap(bitmap, sourceRect, RectF(p.left, p.top, p.left + p.width, p.top + p.height), paint)
                             }
                             document.finishPage(page)
                             remaining -= onPage
                         }
-                        context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) } ?: false
+                        val output = context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("No se pudo abrir el destino")
+                        output.use { pdf.writeTo(it) }
+                        true
                     } catch (_: Exception) {
                         false
                     } finally {
@@ -123,7 +144,7 @@ fun PrintLayoutScreen(bitmap: Bitmap, onBack: () -> Unit) {
                     val visible = minOf(copies.toInt(), grid.capacity)
                     for (index in 0 until visible) {
                         val p = grid.placements[index]
-                        drawImage(imageBitmap, dstOffset = IntOffset((p.left * scaleX).toInt(), (p.top * scaleY).toInt()), dstSize = IntSize((p.width * scaleX).toInt().coerceAtLeast(1), (p.height * scaleY).toInt().coerceAtLeast(1)))
+                        drawImage(imageBitmap, srcOffset = sourceCropOffset, srcSize = sourceCropSize, dstOffset = IntOffset((p.left * scaleX).toInt(), (p.top * scaleY).toInt()), dstSize = IntSize((p.width * scaleX).toInt().coerceAtLeast(1), (p.height * scaleY).toInt().coerceAtLeast(1)))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
