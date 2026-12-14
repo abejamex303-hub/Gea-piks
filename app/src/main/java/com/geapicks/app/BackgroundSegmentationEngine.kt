@@ -12,80 +12,103 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Separación local de personas. Genera una vista con fondo blanco,
- * sin enviar la fotografía a servidores.
+ * Separación local de personas con máscara suavizada.
+ * Procesa la imagen por filas para reducir el uso de memoria.
  */
 object BackgroundSegmentationEngine {
-    suspend fun replaceBackgroundWithWhite(source: Bitmap): Bitmap =
-        suspendCancellableCoroutine { continuation ->
-            val options = SelfieSegmenterOptions.Builder()
-                .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
-                .enableRawSizeMask()
-                .build()
-            val segmenter: Segmenter = Segmentation.getClient(options)
+    suspend fun replaceBackgroundWithWhite(
+        source: Bitmap,
+        backgroundColor: Int = Color.WHITE
+    ): Bitmap = suspendCancellableCoroutine { continuation ->
+        val options = SelfieSegmenterOptions.Builder()
+            .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
+            .enableRawSizeMask()
+            .build()
+        val segmenter: Segmenter = Segmentation.getClient(options)
 
-            segmenter.process(InputImage.fromBitmap(source, 0))
-                .addOnSuccessListener { mask ->
-                    try {
-                        if (continuation.isActive) {
-                            val maskWidth = mask.width
-                            val maskHeight = mask.height
-                            val buffer = mask.buffer
-                                .duplicate()
-                                .order(ByteOrder.nativeOrder())
-                            buffer.rewind()
-                            val confidence = FloatArray(maskWidth * maskHeight)
-                            for (i in confidence.indices) {
-                                confidence[i] = buffer.float.coerceIn(0f, 1f)
-                            }
-
-                            val output = Bitmap.createBitmap(
-                                source.width,
-                                source.height,
-                                Bitmap.Config.ARGB_8888
-                            )
-                            val sourcePixels = IntArray(source.width * source.height)
-                            source.getPixels(
-                                sourcePixels, 0, source.width,
-                                0, 0, source.width, source.height
-                            )
-                            val outputPixels = IntArray(sourcePixels.size)
-
-                            for (y in 0 until source.height) {
-                                val maskY = (y.toLong() * maskHeight / source.height)
-                                    .toInt().coerceIn(0, maskHeight - 1)
-                                for (x in 0 until source.width) {
-                                    val maskX = (x.toLong() * maskWidth / source.width)
-                                        .toInt().coerceIn(0, maskWidth - 1)
-                                    val alpha = confidence[maskY * maskWidth + maskX]
-                                    val pixel = sourcePixels[y * source.width + x]
-                                    val inverse = 1f - alpha
-                                    val red = (Color.red(pixel) * alpha + 255f * inverse).toInt()
-                                    val green = (Color.green(pixel) * alpha + 255f * inverse).toInt()
-                                    val blue = (Color.blue(pixel) * alpha + 255f * inverse).toInt()
-                                    outputPixels[y * source.width + x] = Color.rgb(
-                                        red.coerceIn(0, 255),
-                                        green.coerceIn(0, 255),
-                                        blue.coerceIn(0, 255)
-                                    )
-                                }
-                            }
-                            output.setPixels(
-                                outputPixels, 0, source.width,
-                                0, 0, source.width, source.height
-                            )
-                            continuation.resume(output)
+        segmenter.process(InputImage.fromBitmap(source, 0))
+            .addOnSuccessListener { mask ->
+                try {
+                    if (continuation.isActive) {
+                        val maskWidth = mask.width
+                        val maskHeight = mask.height
+                        val buffer = mask.buffer.duplicate().order(ByteOrder.nativeOrder())
+                        buffer.rewind()
+                        val confidence = FloatArray(maskWidth * maskHeight)
+                        for (i in confidence.indices) {
+                            confidence[i] = buffer.float.coerceIn(0f, 1f)
                         }
-                    } catch (error: Exception) {
-                        if (continuation.isActive) continuation.resumeWithException(error)
-                    } finally {
-                        segmenter.close()
+
+                        val output = Bitmap.createBitmap(
+                            source.width,
+                            source.height,
+                            Bitmap.Config.ARGB_8888
+                        )
+                        val sourceRow = IntArray(source.width)
+                        val outputRow = IntArray(source.width)
+                        val bgRed = Color.red(backgroundColor)
+                        val bgGreen = Color.green(backgroundColor)
+                        val bgBlue = Color.blue(backgroundColor)
+
+                        for (y in 0 until source.height) {
+                            source.getPixels(
+                                sourceRow, 0, source.width,
+                                0, y, source.width, 1
+                            )
+
+                            val maskY = ((y + 0.5f) * maskHeight / source.height - 0.5f)
+                                .coerceIn(0f, (maskHeight - 1).toFloat())
+                            val y0 = maskY.toInt()
+                            val y1 = (y0 + 1).coerceAtMost(maskHeight - 1)
+                            val fy = maskY - y0
+
+                            for (x in 0 until source.width) {
+                                val maskX = ((x + 0.5f) * maskWidth / source.width - 0.5f)
+                                    .coerceIn(0f, (maskWidth - 1).toFloat())
+                                val x0 = maskX.toInt()
+                                val x1 = (x0 + 1).coerceAtMost(maskWidth - 1)
+                                val fx = maskX - x0
+
+                                val top = confidence[y0 * maskWidth + x0] * (1f - fx) +
+                                    confidence[y0 * maskWidth + x1] * fx
+                                val bottom = confidence[y1 * maskWidth + x0] * (1f - fx) +
+                                    confidence[y1 * maskWidth + x1] * fx
+                                val rawAlpha = (top * (1f - fy) + bottom * fy)
+                                    .coerceIn(0f, 1f)
+
+                                // Softens the transition at the subject boundary.
+                                val alphaInput = ((rawAlpha - 0.08f) / 0.84f)
+                                    .coerceIn(0f, 1f)
+                                val alpha = alphaInput * alphaInput * (3f - 2f * alphaInput)
+
+                                val pixel = sourceRow[x]
+                                val inverse = 1f - alpha
+                                val red = (Color.red(pixel) * alpha + bgRed * inverse)
+                                    .toInt().coerceIn(0, 255)
+                                val green = (Color.green(pixel) * alpha + bgGreen * inverse)
+                                    .toInt().coerceIn(0, 255)
+                                val blue = (Color.blue(pixel) * alpha + bgBlue * inverse)
+                                    .toInt().coerceIn(0, 255)
+                                outputRow[x] = Color.rgb(red, green, blue)
+                            }
+
+                            output.setPixels(
+                                outputRow, 0, source.width,
+                                0, y, source.width, 1
+                            )
+                        }
+                        continuation.resume(output)
                     }
-                }
-                .addOnFailureListener { error ->
+                } catch (error: Exception) {
                     if (continuation.isActive) continuation.resumeWithException(error)
+                } finally {
                     segmenter.close()
                 }
-            continuation.invokeOnCancellation { segmenter.close() }
-        }
+            }
+            .addOnFailureListener { error ->
+                if (continuation.isActive) continuation.resumeWithException(error)
+                segmenter.close()
+            }
+        continuation.invokeOnCancellation { segmenter.close() }
+    }
 }
