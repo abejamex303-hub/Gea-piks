@@ -75,6 +75,14 @@ fun EditorScreen(
     var nightLook by remember { mutableStateOf(NightLook.NATURAL) }
     var restorationLook by remember { mutableStateOf(RestorationLook.CLEAN) }
     var whiteBalanceLook by remember { mutableStateOf(WhiteBalanceLook.AUTO) }
+    var proExposure by remember { mutableFloatStateOf(0f) }
+    var proShadows by remember { mutableFloatStateOf(0.12f) }
+    var proHighlights by remember { mutableFloatStateOf(0.08f) }
+    var proContrast by remember { mutableFloatStateOf(1f) }
+    var proVibrance by remember { mutableFloatStateOf(1.08f) }
+    var proTemperature by remember { mutableFloatStateOf(0f) }
+    var proClarity by remember { mutableFloatStateOf(0.12f) }
+    var proVignette by remember { mutableFloatStateOf(0f) }
     var portraitLook by remember { mutableStateOf(PortraitLook.STUDIO) }
     var landscapeLook by remember { mutableStateOf(LandscapeLook.CANON) }
     var showOriginalPreview by remember { mutableStateOf(false) }
@@ -575,6 +583,68 @@ fun EditorScreen(
                 ) {
                     Text("🎨 Corregir balance de blancos", color = EditorDark)
                 }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = EditorPanel),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("ESTUDIO PROFESIONAL · LUZ Y COLOR", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Controles avanzados locales: exposición, sombras, altas luces, contraste tonal, color, microcontraste y viñeta.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
+                EditorSlider("Exposición", proExposure, -1f, 1f) { proExposure = it }
+                EditorSlider("Recuperar sombras", proShadows, 0f, 0.55f) { proShadows = it }
+                EditorSlider("Recuperar altas luces", proHighlights, 0f, 0.55f) { proHighlights = it }
+                EditorSlider("Contraste tonal", proContrast, 0.75f, 1.35f) { proContrast = it }
+                EditorSlider("Intensidad de color", proVibrance, 0.5f, 1.6f) { proVibrance = it }
+                EditorSlider("Temperatura", proTemperature, -1f, 1f) { proTemperature = it }
+                EditorSlider("Microcontraste", proClarity, 0f, 0.65f) { proClarity = it }
+                EditorSlider("Viñeta", proVignette, 0f, 0.65f) { proVignette = it }
+                Button(
+                    onClick = {
+                        applyingRetouch = true
+                        showOriginalPreview = false
+                        message = "Aplicando acabado profesional de luz y color..."
+                        scope.launch {
+                            try {
+                                val source = retouchPreview ?: backgroundPreview ?: bitmap
+                                val result = withContext(Dispatchers.Default) {
+                                    ProfessionalAdjustmentEngine.apply(
+                                        source, proExposure, proShadows, proHighlights,
+                                        proContrast, proVibrance, proTemperature,
+                                        proVignette, proClarity
+                                    )
+                                }
+                                retouchPreview = result
+                                message = "Acabado profesional aplicado. Compará con el original antes de guardar."
+                            } catch (_: Exception) {
+                                message = "No se pudo aplicar el acabado profesional. La foto original sigue intacta."
+                            } finally {
+                                applyingRetouch = false
+                            }
+                        }
+                    },
+                    enabled = !applyingRetouch && !tutorProcessing && !saving && !removingBackground && !loadingCustomBackground,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+                ) {
+                    Text(if (applyingRetouch) "Procesando..." else "Aplicar acabado profesional", color = EditorDark)
+                }
+                OutlinedButton(
+                    onClick = {
+                        proExposure = 0f
+                        proShadows = 0.12f
+                        proHighlights = 0.08f
+                        proContrast = 1f
+                        proVibrance = 1.08f
+                        proTemperature = 0f
+                        proClarity = 0.12f
+                        proVignette = 0f
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Restablecer controles profesionales", color = EditorWhite) }
             }
         }
 
