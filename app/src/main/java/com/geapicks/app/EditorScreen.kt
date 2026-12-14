@@ -65,6 +65,7 @@ fun EditorScreen(
     var applyingRetouch by remember { mutableStateOf(false) }
     var skinStrength by remember { mutableFloatStateOf(0.22f) }
     var applyingSkinRetouch by remember { mutableStateOf(false) }
+    var showOriginalPreview by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
     var faceMessage by remember { mutableStateOf("") }
     var removingBackground by remember { mutableStateOf(false) }
@@ -168,7 +169,7 @@ fun EditorScreen(
             shape = RoundedCornerShape(18.dp)
         ) {
             Image(
-                bitmap = (retouchPreview ?: backgroundPreview ?: bitmap).asImageBitmap(),
+                bitmap = (if (showOriginalPreview) bitmap else (retouchPreview ?: backgroundPreview ?: bitmap)).asImageBitmap(),
                 contentDescription = "Vista previa de la fotografía",
                 modifier = Modifier
                      .fillMaxWidth()
@@ -193,6 +194,20 @@ fun EditorScreen(
                 contentScale = if (cropRatio != null) ContentScale.Crop else ContentScale.Fit,
                 alignment = if (cropRatio == 1f) androidx.compose.ui.BiasAlignment(0f, -0.5f) else androidx.compose.ui.Alignment.Center,
                 colorFilter = ColorFilter.colorMatrix(colorMatrix)
+            )
+        }
+
+        if (retouchPreview != null || backgroundPreview != null) {
+            OutlinedButton(
+                onClick = { showOriginalPreview = !showOriginalPreview },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (showOriginalPreview) "Ver edición aplicada" else "Comparar con original", color = EditorWhite)
+            }
+            Text(
+                if (showOriginalPreview) "Vista original: los cambios siguen conservados." else "Vista editada: revisá el resultado antes de guardar.",
+                color = EditorGold,
+                fontSize = 11.sp
             )
         }
 
@@ -461,6 +476,7 @@ fun EditorScreen(
                     cropOffsetY = 0f
                     backgroundPreview = null
                     retouchPreview = null
+                    showOriginalPreview = false
                     noiseReduction = 0.18f
                     sharpness = 0.25f
                     skinStrength = 0.22f
