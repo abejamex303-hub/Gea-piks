@@ -214,7 +214,7 @@ fun EditorScreen(
                         translationY = if (cropRatio != null) cropOffsetY else 0f
                     },
                 contentScale = if (cropRatio != null) ContentScale.Crop else ContentScale.Fit,
-                alignment = if (cropRatio == 1f) androidx.compose.ui.BiasAlignment(0f, -0.5f) else androidx.compose.ui.Alignment.Center,
+                alignment = if (cropRatio == 1f) androidx.compose.ui.BiasAlignment(0f, -0.8f) else androidx.compose.ui.Alignment.Center,
                 colorFilter = ColorFilter.colorMatrix(colorMatrix)
             )
         }
@@ -1124,7 +1124,7 @@ private fun renderEditedBitmap(
             baseWidth = source.width.toFloat()
             baseHeight = (source.width / cropRatio).coerceAtMost(source.height.toFloat())
             baseLeft = 0f
-            baseTop = if (cropRatio == 1f) (source.height - baseHeight) * 0.25f else (source.height - baseHeight) / 2f
+            baseTop = if (cropRatio == 1f) (source.height - baseHeight) * 0.10f else (source.height - baseHeight) / 2f
         }
         val zoom = cropZoom.coerceIn(1f, 4f)
         val width = (baseWidth / zoom).coerceAtLeast(1f)
