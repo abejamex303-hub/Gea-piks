@@ -72,6 +72,7 @@ fun EditorScreen(
     var sceneIsPortrait by remember { mutableStateOf(false) }
     var sceneIsProduct by remember { mutableStateOf(false) }
     var productLook by remember { mutableStateOf(ProductLook.CATALOG) }
+    var nightLook by remember { mutableStateOf(NightLook.NATURAL) }
     var portraitLook by remember { mutableStateOf(PortraitLook.STUDIO) }
     var landscapeLook by remember { mutableStateOf(LandscapeLook.CANON) }
     var showOriginalPreview by remember { mutableStateOf(false) }
@@ -407,6 +408,61 @@ fun EditorScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
             ) {
                 Text("📦 Mejorar producto", color = EditorDark)
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = EditorPanel),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("FOTOGRAFÍA NOCTURNA", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Recuperá luz en sombras con un ajuste local y moderado. No inventa detalles ni modifica rasgos.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NightLook.values().forEach { look ->
+                        OutlinedButton(
+                            onClick = { nightLook = look },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp)
+                        ) {
+                            Text(
+                                if (nightLook == look) "✓ ${look.title}" else look.title,
+                                color = if (nightLook == look) EditorGold else EditorWhite,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        applyingRetouch = true
+                        showOriginalPreview = false
+                        message = "Recuperando luz y sombras en el dispositivo..."
+                        scope.launch {
+                            try {
+                                val source = retouchPreview ?: backgroundPreview ?: bitmap
+                                val result = withContext(Dispatchers.Default) {
+                                    NightEnhancementEngine.apply(source, nightLook)
+                                }
+                                retouchPreview = result
+                                message = "Mejora nocturna aplicada. Compará luces y sombras con el original antes de guardar."
+                            } catch (_: Exception) {
+                                message = "No se pudo mejorar la foto nocturna. La original sigue intacta."
+                            } finally {
+                                applyingRetouch = false
+                            }
+                        }
+                    },
+                    enabled = !applyingRetouch && !tutorProcessing && !saving && !removingBackground,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+                ) {
+                    Text("🌙 Mejorar foto con poca luz", color = EditorDark)
+                }
             }
         }
 
