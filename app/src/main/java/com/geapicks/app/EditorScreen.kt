@@ -63,6 +63,8 @@ fun EditorScreen(
     var noiseReduction by remember { mutableFloatStateOf(0.18f) }
     var sharpness by remember { mutableFloatStateOf(0.25f) }
     var applyingRetouch by remember { mutableStateOf(false) }
+    var skinStrength by remember { mutableFloatStateOf(0.22f) }
+    var applyingSkinRetouch by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
     var faceMessage by remember { mutableStateOf("") }
     var removingBackground by remember { mutableStateOf(false) }
@@ -380,6 +382,45 @@ fun EditorScreen(
             modifier = Modifier.fillMaxWidth()
         ) { Text("Quitar retoque", color = EditorWhite) }
 
+        Spacer(Modifier.height(14.dp))
+        Text("RETOQUE SELECTIVO DE PIEL", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Detecta el rostro localmente y suaviza textura fina con protección de bordes. No modifica proporciones ni rasgos.",
+            color = EditorWhite.copy(alpha = 0.58f),
+            fontSize = 11.sp
+        )
+        EditorSlider("Suavizado de piel", skinStrength, 0f, 0.65f) { skinStrength = it }
+        Button(
+            onClick = {
+                applyingSkinRetouch = true
+                message = "Detectando rostro y aplicando retoque selectivo..."
+                scope.launch {
+                    try {
+                        val source = backgroundPreview ?: bitmap
+                        val faces = FaceDetectionEngine.detect(source)
+                        if (faces.isEmpty()) {
+                            message = "No se encontró un rostro. Probá con una foto frontal y bien iluminada."
+                        } else {
+                            val result = withContext(Dispatchers.Default) {
+                                SkinRetouchEngine.apply(source, faces, skinStrength)
+                            }
+                            retouchPreview = result
+                            message = "Retoque de piel aplicado a ${faces.size} rostro(s). Revisá el resultado antes de guardar."
+                        }
+                    } catch (_: Exception) {
+                        message = "No se pudo aplicar el retoque. Intentá con otra fotografía."
+                    } finally {
+                        applyingSkinRetouch = false
+                    }
+                }
+            },
+            enabled = !applyingSkinRetouch && !applyingRetouch && !saving && !autoEnhancing && !removingBackground && !loadingCustomBackground,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+        ) {
+            Text(if (applyingSkinRetouch) "Analizando rostro..." else "Aplicar suavizado de piel", color = EditorDark)
+        }
+
         Spacer(Modifier.height(16.dp))
         Text("RECORTE PARA CARNET", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text("Elegí el formato. El encuadre se aplica al centro y no modifica los rasgos del rostro.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
@@ -422,6 +463,7 @@ fun EditorScreen(
                     retouchPreview = null
                     noiseReduction = 0.18f
                     sharpness = 0.25f
+                    skinStrength = 0.22f
                     backgroundMessage = ""
                     message = ""
                 },
