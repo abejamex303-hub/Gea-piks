@@ -50,6 +50,8 @@ fun EditorScreen(
     var rotation by remember { mutableFloatStateOf(0f) }
     var saving by remember { mutableStateOf(false) }
     var autoEnhancing by remember { mutableStateOf(false) }
+    var detectingFaces by remember { mutableStateOf(false) }
+    var faceMessage by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
 
     val colorMatrix = remember(brightness, contrast, saturation) {
@@ -142,6 +144,36 @@ fun EditorScreen(
             color = EditorWhite.copy(alpha = 0.58f),
             fontSize = 11.sp
         )
+
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = {
+                detectingFaces = true
+                faceMessage = "Buscando rostros en el dispositivo..."
+                scope.launch {
+                    try {
+                        val faces = FaceDetectionEngine.detect(bitmap)
+                        faceMessage = when (faces.size) {
+                            0 -> "No se detectaron rostros. Probá con una foto más clara y frontal."
+                            1 -> "Se detectó 1 rostro."
+                            else -> "Se detectaron ${faces.size} rostros."
+                        }
+                    } catch (_: Exception) {
+                        faceMessage = "No se pudo analizar esta fotografía. Intentá nuevamente."
+                    } finally {
+                        detectingFaces = false
+                    }
+                }
+            },
+            enabled = !detectingFaces && !saving && !autoEnhancing,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (detectingFaces) "Detectando rostros..." else "Detectar rostros")
+        }
+        if (faceMessage.isNotEmpty()) {
+            Text(faceMessage, color = EditorGold, fontSize = 13.sp)
+        }
+        Text("Detección facial local. No retoca ni cambia el rostro.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
 
         Spacer(Modifier.height(16.dp))
         EditorSlider("Brillo", brightness, -0.5f, 0.5f) { brightness = it }
