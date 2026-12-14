@@ -49,6 +49,7 @@ fun EditorScreen(
     var saturation by remember { mutableFloatStateOf(1f) }
     var rotation by remember { mutableFloatStateOf(0f) }
     var saving by remember { mutableStateOf(false) }
+    var autoEnhancing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
     val colorMatrix = remember(brightness, contrast, saturation) {
@@ -114,7 +115,35 @@ fun EditorScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = {
+                autoEnhancing = true
+                message = "Analizando luz y color en el dispositivo..."
+                scope.launch {
+                    val adjustment = withContext(Dispatchers.Default) {
+                        analyzePhotoForAutoEnhancement(bitmap)
+                    }
+                    brightness = adjustment.first
+                    contrast = adjustment.second
+                    saturation = adjustment.third
+                    autoEnhancing = false
+                    message = "Mejora automática aplicada. Podés ajustar los controles manualmente."
+                }
+            },
+            enabled = !autoEnhancing && !saving,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+        ) {
+            Text(if (autoEnhancing) "Analizando fotografía..." else "✨ Mejorar automáticamente", color = EditorDark)
+        }
+        Text(
+            "Análisis local de luz y color. Tu fotografía no se sube a internet.",
+            color = EditorWhite.copy(alpha = 0.58f),
+            fontSize = 11.sp
+        )
+
+        Spacer(Modifier.height(16.dp))
         EditorSlider("Brillo", brightness, -0.5f, 0.5f) { brightness = it }
         EditorSlider("Contraste", contrast, 0.5f, 1.8f) { contrast = it }
         EditorSlider("Saturación", saturation, 0f, 2f) { saturation = it }
@@ -122,6 +151,7 @@ fun EditorScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { rotation = (rotation + 90f) % 360f },
+                enabled = !saving && !autoEnhancing,
                 modifier = Modifier.weight(1f)
             ) { Text("Girar 90°", color = EditorWhite) }
             OutlinedButton(
@@ -132,6 +162,7 @@ fun EditorScreen(
                     rotation = 0f
                     message = ""
                 },
+                enabled = !saving && !autoEnhancing,
                 modifier = Modifier.weight(1f)
             ) { Text("Restablecer", color = EditorWhite) }
         }
@@ -142,7 +173,7 @@ fun EditorScreen(
                 message = ""
                 saveLauncher.launch("Gea-piks-" + System.currentTimeMillis() + ".jpg")
             },
-            enabled = !saving,
+            enabled = !saving && !autoEnhancing,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
         ) {
@@ -156,7 +187,7 @@ fun EditorScreen(
 
         TextButton(
             onClick = onChooseAnother,
-            enabled = !saving,
+            enabled = !saving && !autoEnhancing,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Elegir otra foto", color = EditorWhite) }
 
@@ -169,6 +200,47 @@ fun EditorScreen(
             fontSize = 11.sp
         )
     }
+}
+
+/*
+ * Lightweight on-device image analysis. It samples a small grid rather than
+ * processing every pixel, keeping memory and CPU use modest on entry-level phones.
+ */
+private fun analyzePhotoForAutoEnhancement(source: Bitmap): Triple<Float, Float, Float> {
+    val stepX = (source.width / 96).coerceAtLeast(1)
+    val stepY = (source.height / 96).coerceAtLeast(1)
+    var sum = 0.0
+    var sumSquares = 0.0
+    var count = 0
+
+    var y = 0
+    while (y < source.height) {
+        var x = 0
+        while (x < source.width) {
+            val pixel = source.getPixel(x, y)
+            val r = android.graphics.Color.red(pixel) / 255.0
+            val g = android.graphics.Color.green(pixel) / 255.0
+            val b = android.graphics.Color.blue(pixel) / 255.0
+            val luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            sum += luminance
+            sumSquares += luminance * luminance
+            count++
+            x += stepX
+        }
+        y += stepY
+    }
+
+    if (count == 0) return Triple(0f, 1f, 1f)
+    val average = sum / count
+    val variance = (sumSquares / count - average * average).coerceAtLeast(0.0)
+    val deviation = kotlin.math.sqrt(variance)
+    val suggestedBrightness = ((0.48 - average) * 0.65).toFloat().coerceIn(-0.18f, 0.18f)
+    val suggestedContrast = if (deviation > 0.001) {
+        (0.20 / deviation).toFloat().coerceIn(0.88f, 1.16f)
+    } else {
+        1f
+    }
+    return Triple(suggestedBrightness, suggestedContrast, 1.06f)
 }
 
 private fun renderEditedBitmap(
