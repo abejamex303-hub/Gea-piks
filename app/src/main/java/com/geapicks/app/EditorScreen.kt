@@ -1,6 +1,12 @@
 package com.geapicks.app
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix as AndroidColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -16,9 +22,14 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private val EditorDark = Color(0xFF121416)
 private val EditorPanel = Color(0xFF202428)
@@ -31,10 +42,14 @@ fun EditorScreen(
     onBack: () -> Unit,
     onChooseAnother: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var brightness by remember { mutableFloatStateOf(0f) }
     var contrast by remember { mutableFloatStateOf(1f) }
     var saturation by remember { mutableFloatStateOf(1f) }
     var rotation by remember { mutableFloatStateOf(0f) }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
 
     val colorMatrix = remember(brightness, contrast, saturation) {
         val sat = ColorMatrix().apply { setToSaturation(saturation) }
@@ -47,6 +62,29 @@ fun EditorScreen(
             0f, 0f, 0f, 1f, 0f
         ))
         sat.apply { timesAssign(tone) }
+    }
+
+    val saveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/jpeg")
+    ) { uri ->
+        if (uri != null) {
+            saving = true
+            message = "Guardando fotografía..."
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    try {
+                        val edited = renderEditedBitmap(bitmap, brightness, contrast, saturation, rotation)
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                            edited.compress(Bitmap.CompressFormat.JPEG, 95, output)
+                        } ?: false
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                saving = false
+                message = if (saved) "¡Fotografía guardada correctamente!" else "No se pudo guardar. Probá nuevamente."
+            }
+        }
     }
 
     Column(
@@ -77,9 +115,9 @@ fun EditorScreen(
         }
 
         Spacer(Modifier.height(20.dp))
-        EditorSlider("Brillo", brightness, -0.5f, 0.5f, "0") { brightness = it }
-        EditorSlider("Contraste", contrast, 0.5f, 1.8f, "1.0") { contrast = it }
-        EditorSlider("Saturación", saturation, 0f, 2f, "1.0") { saturation = it }
+        EditorSlider("Brillo", brightness, -0.5f, 0.5f) { brightness = it }
+        EditorSlider("Contraste", contrast, 0.5f, 1.8f) { contrast = it }
+        EditorSlider("Saturación", saturation, 0f, 2f) { saturation = it }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
@@ -92,6 +130,7 @@ fun EditorScreen(
                     contrast = 1f
                     saturation = 1f
                     rotation = 0f
+                    message = ""
                 },
                 modifier = Modifier.weight(1f)
             ) { Text("Restablecer", color = EditorWhite) }
@@ -99,20 +138,71 @@ fun EditorScreen(
 
         Spacer(Modifier.height(12.dp))
         Button(
-            onClick = onChooseAnother,
+            onClick = {
+                message = ""
+                saveLauncher.launch("Gea-piks-" + System.currentTimeMillis() + ".jpg")
+            },
+            enabled = !saving,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
-        ) { Text("Elegir otra foto", color = EditorDark) }
+        ) {
+            Text(if (saving) "Guardando..." else "Guardar fotografía", color = EditorDark)
+        }
+
+        if (message.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(message, color = if (message.startsWith("¡")) EditorGold else EditorWhite, fontSize = 13.sp)
+        }
+
+        TextButton(
+            onClick = onChooseAnother,
+            enabled = !saving,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Elegir otra foto", color = EditorWhite) }
 
         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
             Text("Volver al inicio", color = EditorWhite)
         }
         Text(
-            "Los ajustes actuales son una vista previa; la exportación se incorporará en la siguiente etapa.",
+            "La imagen editada se guarda como JPG en la ubicación que elijas.",
             color = EditorWhite.copy(alpha = 0.55f),
             fontSize = 11.sp
         )
     }
+}
+
+private fun renderEditedBitmap(
+    source: Bitmap,
+    brightness: Float,
+    contrast: Float,
+    saturation: Float,
+    rotation: Float
+): Bitmap {
+    val normalizedRotation = ((rotation.toInt() % 360) + 360) % 360
+    val swapDimensions = normalizedRotation == 90 || normalizedRotation == 270
+    val outputWidth = if (swapDimensions) source.height else source.width
+    val outputHeight = if (swapDimensions) source.width else source.height
+    val output = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888)
+
+    val color = AndroidColorMatrix().apply {
+        setSaturation(saturation)
+        val c = contrast
+        val b = brightness * 255f
+        postConcat(AndroidColorMatrix(floatArrayOf(
+            c, 0f, 0f, 0f, b,
+            0f, c, 0f, 0f, b,
+            0f, 0f, c, 0f, b,
+            0f, 0f, 0f, 1f, 0f
+        )))
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(color)
+    }
+    val canvas = Canvas(output)
+    canvas.translate(outputWidth / 2f, outputHeight / 2f)
+    canvas.rotate(rotation)
+    canvas.drawBitmap(source, -source.width / 2f, -source.height / 2f, paint)
+    return output
 }
 
 @Composable
@@ -121,13 +211,12 @@ private fun EditorSlider(
     value: Float,
     min: Float,
     max: Float,
-    display: String,
     onValueChange: (Float) -> Unit
 ) {
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = EditorWhite, fontWeight = FontWeight.SemiBold)
-            Text(String.format(java.util.Locale.US, "%.2f", value), color = EditorGold)
+            Text(String.format(Locale.US, "%.2f", value), color = EditorGold)
         }
         Slider(
             value = value,
