@@ -74,6 +74,7 @@ fun EditorScreen(
     var productLook by remember { mutableStateOf(ProductLook.CATALOG) }
     var nightLook by remember { mutableStateOf(NightLook.NATURAL) }
     var restorationLook by remember { mutableStateOf(RestorationLook.CLEAN) }
+    var whiteBalanceLook by remember { mutableStateOf(WhiteBalanceLook.AUTO) }
     var portraitLook by remember { mutableStateOf(PortraitLook.STUDIO) }
     var landscapeLook by remember { mutableStateOf(LandscapeLook.CANON) }
     var showOriginalPreview by remember { mutableStateOf(false) }
@@ -518,6 +519,61 @@ fun EditorScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
                 ) {
                     Text("✨ Restaurar fotografía", color = EditorDark)
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = EditorPanel),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("BALANCE DE BLANCOS", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Corregí dominantes amarillas o azules y ajustá la temperatura de color sin conexión.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WhiteBalanceLook.values().forEach { look ->
+                        OutlinedButton(
+                            onClick = { whiteBalanceLook = look },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 3.dp)
+                        ) {
+                            Text(
+                                if (whiteBalanceLook == look) "✓ ${look.title}" else look.title,
+                                color = if (whiteBalanceLook == look) EditorGold else EditorWhite,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        applyingRetouch = true
+                        showOriginalPreview = false
+                        message = "Corrigiendo temperatura y dominantes de color..."
+                        scope.launch {
+                            try {
+                                val source = retouchPreview ?: backgroundPreview ?: bitmap
+                                val result = withContext(Dispatchers.Default) {
+                                    WhiteBalanceEngine.apply(source, whiteBalanceLook)
+                                }
+                                retouchPreview = result
+                                message = "Balance de blancos aplicado. Compará con el original antes de guardar."
+                            } catch (_: Exception) {
+                                message = "No se pudo corregir el balance de blancos. La original sigue intacta."
+                            } finally {
+                                applyingRetouch = false
+                            }
+                        }
+                    },
+                    enabled = !applyingRetouch && !tutorProcessing && !saving && !removingBackground,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+                ) {
+                    Text("🎨 Corregir balance de blancos", color = EditorDark)
                 }
             }
         }
