@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ fun EditorScreen(
     var cropZoom by remember { mutableFloatStateOf(1f) }
     var cropOffsetX by remember { mutableFloatStateOf(0f) }
     var cropOffsetY by remember { mutableFloatStateOf(0f) }
+    var cropPreviewWidthPx by remember { mutableFloatStateOf(0f) }
     var saving by remember { mutableStateOf(false) }
     var autoEnhancing by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
@@ -129,7 +131,7 @@ fun EditorScreen(
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     try {
-                        val edited = renderEditedBitmap(backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation, cropRatio, cropZoom, cropOffsetX, cropOffsetY)
+                        val edited = renderEditedBitmap(backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation, cropRatio, cropZoom, cropOffsetX, cropOffsetY, cropPreviewWidthPx)
                         context.contentResolver.openOutputStream(uri)?.use { output ->
                             edited.compress(Bitmap.CompressFormat.JPEG, 95, output)
                         } ?: false
@@ -162,7 +164,8 @@ fun EditorScreen(
                 bitmap = (backgroundPreview ?: bitmap).asImageBitmap(),
                 contentDescription = "Vista previa de la fotografía",
                 modifier = Modifier
-                    .fillMaxWidth()
+                     .fillMaxWidth()
+                    .onSizeChanged { cropPreviewWidthPx = it.width.toFloat() }
                     .then(if (cropRatio != null) Modifier.aspectRatio(cropRatio!!) else Modifier.heightIn(min = 220.dp, max = 420.dp))
                      .pointerInput(cropRatio) {
                         if (cropRatio != null) {
@@ -465,7 +468,8 @@ private fun renderEditedBitmap(
     cropRatio: Float?,
     cropZoom: Float,
     cropOffsetX: Float,
-    cropOffsetY: Float
+    cropOffsetY: Float,
+    cropPreviewWidthPx: Float
 ): Bitmap {
     val working = if (cropRatio != null && cropRatio > 0f) {
         val sourceRatio = source.width.toFloat() / source.height.toFloat()
@@ -487,7 +491,7 @@ private fun renderEditedBitmap(
         val zoom = cropZoom.coerceIn(1f, 4f)
         val width = (baseWidth / zoom).coerceAtLeast(1f)
         val height = (baseHeight / zoom).coerceAtLeast(1f)
-        val previewScale = 1000f / baseWidth
+        val previewScale = (cropPreviewWidthPx / baseWidth).coerceAtLeast(0.0001f)
         val centerX = baseLeft + baseWidth / 2f - cropOffsetX / (previewScale * zoom)
         val centerY = baseTop + baseHeight / 2f - cropOffsetY / (previewScale * zoom)
         val left = (centerX - width / 2f).coerceIn(0f, source.width - width)
