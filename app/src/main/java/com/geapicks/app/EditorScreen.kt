@@ -349,6 +349,7 @@ fun EditorScreen(
             Text(if (sceneAnalyzing) "Analizando escena..." else "🔎 Identificar tipo de fotografía", color = EditorWhite)
         }
 
+        if (editorMode == "automatic") {
         if (sceneIsPortrait) {
             Spacer(Modifier.height(8.dp))
             Text("PERFIL DE RETRATO", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -619,6 +620,8 @@ fun EditorScreen(
             }
         }
 
+        }
+
         if (editorMode == "professional") {
         Card(
             colors = CardDefaults.cardColors(containerColor = EditorPanel),
@@ -728,7 +731,7 @@ fun EditorScreen(
 
         }
 
-        if (sceneIsLandscape) {
+        if (editorMode == "automatic" && sceneIsLandscape) {
             Spacer(Modifier.height(8.dp))
             Text("PERFIL DE PAISAJE", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text("Elegí el acabado antes de aplicar la mejora.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
