@@ -57,6 +57,23 @@ fun EditorScreen(
     var backgroundPreview by remember { mutableStateOf<Bitmap?>(null) }
     var message by remember { mutableStateOf("") }
 
+    fun applyBackground(color: Int?, blur: Boolean, label: String) {
+        removingBackground = true
+        backgroundMessage = "Aplicando fondo $label en el dispositivo..."
+        scope.launch {
+            try {
+                backgroundPreview = withContext(Dispatchers.Default) {
+                    BackgroundSegmentationEngine.replaceBackground(bitmap, color, blur)
+                }
+                backgroundMessage = "Fondo $label aplicado. Podés guardar el resultado."
+            } catch (_: Exception) {
+                backgroundMessage = "No se pudo cambiar el fondo. Probá con una foto más clara y nítida."
+            } finally {
+                removingBackground = false
+            }
+        }
+    }
+
     val colorMatrix = remember(brightness, contrast, saturation) {
         val sat = ColorMatrix().apply { setToSaturation(saturation) }
         val c = contrast
@@ -179,28 +196,38 @@ fun EditorScreen(
         Text("Detección facial local. No retoca ni cambia el rostro.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
 
         Spacer(Modifier.height(10.dp))
+        Text("FONDO DE LA FOTOGRAFÍA", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("Elegí un acabado. El recorte se realiza localmente.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { applyBackground(android.graphics.Color.WHITE, false, "blanco") },
+                enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces,
+                modifier = Modifier.weight(1f)
+            ) { Text("Blanco", color = EditorWhite) }
+            OutlinedButton(
+                onClick = { applyBackground(android.graphics.Color.rgb(245, 232, 210), false, "crema") },
+                enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces,
+                modifier = Modifier.weight(1f)
+            ) { Text("Crema", color = EditorWhite) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { applyBackground(android.graphics.Color.rgb(190, 218, 245), false, "celeste") },
+                enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces,
+                modifier = Modifier.weight(1f)
+            ) { Text("Celeste", color = EditorWhite) }
+            OutlinedButton(
+                onClick = { applyBackground(android.graphics.Color.rgb(210, 214, 220), false, "gris") },
+                enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces,
+                modifier = Modifier.weight(1f)
+            ) { Text("Gris", color = EditorWhite) }
+        }
         OutlinedButton(
-            onClick = {
-                removingBackground = true
-                backgroundMessage = "Separando persona y fondo en el dispositivo..."
-                scope.launch {
-                    try {
-                        backgroundPreview = withContext(Dispatchers.Default) {
-                            BackgroundSegmentationEngine.replaceBackgroundWithWhite(bitmap)
-                        }
-                        backgroundMessage = "Fondo blanco aplicado. Podés guardar el resultado."
-                    } catch (_: Exception) {
-                        backgroundMessage = "No se pudo separar el fondo. Probá con una foto donde la persona se vea completa y nítida."
-                    } finally {
-                        removingBackground = false
-                    }
-                }
-            },
+            onClick = { applyBackground(null, true, "desenfocado") },
             enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces,
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (removingBackground) "Separando fondo..." else "Quitar fondo · Blanco")
-        }
+        ) { Text(if (removingBackground) "Procesando fondo..." else "Desenfocar fondo", color = EditorWhite) }
         if (backgroundMessage.isNotEmpty()) {
             Text(backgroundMessage, color = EditorGold, fontSize = 13.sp)
         }
