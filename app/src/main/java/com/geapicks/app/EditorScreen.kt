@@ -65,6 +65,7 @@ fun EditorScreen(
     var applyingRetouch by remember { mutableStateOf(false) }
     var skinStrength by remember { mutableFloatStateOf(0.22f) }
     var applyingSkinRetouch by remember { mutableStateOf(false) }
+    var tutorProcessing by remember { mutableStateOf(false) }
     var showOriginalPreview by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
     var faceMessage by remember { mutableStateOf("") }
@@ -209,6 +210,61 @@ fun EditorScreen(
                 color = EditorGold,
                 fontSize = 11.sp
             )
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = EditorPanel),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("MODO TUTOR", color = EditorGold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Gea-piks analiza la foto y aplica mejoras suaves automáticamente. La original nunca se modifica.", color = EditorWhite.copy(alpha = 0.72f), fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        tutorProcessing = true
+                        showOriginalPreview = false
+                        message = "El Modo Tutor está analizando tu fotografía..."
+                        scope.launch {
+                            var intermediate: Bitmap? = null
+                            try {
+                                val adjustment = withContext(Dispatchers.Default) {
+                                    analyzePhotoForAutoEnhancement(bitmap)
+                                }
+                                val faces = FaceDetectionEngine.detect(bitmap)
+                                intermediate = withContext(Dispatchers.Default) {
+                                    PhotoRetouchEngine.apply(bitmap, 0.10f, 0.12f)
+                                }
+                                val finalImage = if (faces.isNotEmpty()) {
+                                    withContext(Dispatchers.Default) {
+                                        SkinRetouchEngine.apply(intermediate!!, faces, 0.16f)
+                                    }
+                                } else intermediate!!.copy(Bitmap.Config.ARGB_8888, true)
+                                retouchPreview = finalImage
+                                brightness = adjustment.first.coerceIn(-0.10f, 0.10f)
+                                contrast = adjustment.second.coerceIn(0.94f, 1.08f)
+                                saturation = 1.03f
+                                message = if (faces.isEmpty()) {
+                                    "Mejora automática lista. No se detectó un rostro; se aplicó solo una mejora general suave."
+                                } else {
+                                    "¡Listo! Se mejoró luz, detalle y piel con ajustes suaves. Revisá antes de guardar."
+                                }
+                            } catch (_: Exception) {
+                                message = "No se pudo completar el Modo Tutor. Tu foto original sigue intacta."
+                            } finally {
+                                if (intermediate != null && !intermediate!!.isRecycled) intermediate!!.recycle()
+                                tutorProcessing = false
+                            }
+                        }
+                    },
+                    enabled = !tutorProcessing && !saving && !removingBackground && !loadingCustomBackground && !applyingRetouch && !applyingSkinRetouch,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+                ) {
+                    Text(if (tutorProcessing) "Analizando y mejorando..." else "✨ Mejorar mi foto paso a paso", color = EditorDark)
+                }
+            }
         }
 
         Spacer(Modifier.height(16.dp))
