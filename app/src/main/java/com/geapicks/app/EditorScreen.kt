@@ -66,6 +66,8 @@ fun EditorScreen(
     var skinStrength by remember { mutableFloatStateOf(0.22f) }
     var applyingSkinRetouch by remember { mutableStateOf(false) }
     var tutorProcessing by remember { mutableStateOf(false) }
+    var sceneAnalyzing by remember { mutableStateOf(false) }
+    var sceneMessage by remember { mutableStateOf("") }
     var showOriginalPreview by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
     var faceMessage by remember { mutableStateOf("") }
@@ -265,6 +267,33 @@ fun EditorScreen(
                     Text(if (tutorProcessing) "Analizando y mejorando..." else "✨ Mejorar mi foto paso a paso", color = EditorDark)
                 }
             }
+        }
+
+        if (sceneMessage.isNotEmpty()) {
+            Text(sceneMessage, color = EditorGold, fontSize = 13.sp)
+        }
+        OutlinedButton(
+            onClick = {
+                sceneAnalyzing = true
+                sceneMessage = "Analizando el tipo de fotografía en el dispositivo..."
+                scope.launch {
+                    try {
+                        val faces = FaceDetectionEngine.detect(bitmap)
+                        val result = withContext(Dispatchers.Default) {
+                            PhotoSceneAnalyzer.analyze(bitmap, faces.size)
+                        }
+                        sceneMessage = "Tipo de foto: ${result.label}. ${result.recommendation}"
+                    } catch (_: Exception) {
+                        sceneMessage = "No se pudo identificar la escena. La fotografía original sigue intacta."
+                    } finally {
+                        sceneAnalyzing = false
+                    }
+                }
+            },
+            enabled = !sceneAnalyzing && !tutorProcessing && !saving && !removingBackground && !loadingCustomBackground,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (sceneAnalyzing) "Analizando escena..." else "🔎 Identificar tipo de fotografía", color = EditorWhite)
         }
 
         Spacer(Modifier.height(16.dp))
