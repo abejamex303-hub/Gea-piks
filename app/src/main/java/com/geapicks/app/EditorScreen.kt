@@ -70,6 +70,8 @@ fun EditorScreen(
     var sceneMessage by remember { mutableStateOf("") }
     var sceneIsLandscape by remember { mutableStateOf(false) }
     var sceneIsPortrait by remember { mutableStateOf(false) }
+    var sceneIsProduct by remember { mutableStateOf(false) }
+    var productLook by remember { mutableStateOf(ProductLook.CATALOG) }
     var portraitLook by remember { mutableStateOf(PortraitLook.STUDIO) }
     var landscapeLook by remember { mutableStateOf(LandscapeLook.CANON) }
     var showOriginalPreview by remember { mutableStateOf(false) }
@@ -289,6 +291,7 @@ fun EditorScreen(
                         sceneMessage = "Tipo de foto: ${result.label}. ${result.recommendation}"
                         sceneIsLandscape = result.label.contains("paisaje", ignoreCase = true)
                         sceneIsPortrait = faces.isNotEmpty()
+                        sceneIsProduct = result.label.contains("producto", ignoreCase = true) || result.label.contains("objeto", ignoreCase = true)
                     } catch (_: Exception) {
                         sceneMessage = "No se pudo identificar la escena. La fotografía original sigue intacta."
                     } finally {
@@ -354,6 +357,56 @@ fun EditorScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
             ) {
                 Text("✨ Mejorar retrato", color = EditorDark)
+            }
+        }
+
+        if (sceneIsProduct) {
+            Spacer(Modifier.height(8.dp))
+            Text("PERFIL DE PRODUCTO", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Priorizá color fiel, textura y presentación limpia.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ProductLook.values().forEach { look ->
+                    OutlinedButton(
+                        onClick = { productLook = look },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            if (productLook == look) "✓ ${look.title}" else look.title,
+                            color = if (productLook == look) EditorGold else EditorWhite,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    applyingRetouch = true
+                    showOriginalPreview = false
+                    message = "Preparando acabado de producto..."
+                    scope.launch {
+                        try {
+                            val source = backgroundPreview ?: bitmap
+                            val result = withContext(Dispatchers.Default) {
+                                ProductEnhancementEngine.apply(source, productLook)
+                            }
+                            retouchPreview = result
+                            message = "Acabado de producto aplicado. Revisá que el color siga fiel al original."
+                        } catch (_: Exception) {
+                            message = "No se pudo aplicar el acabado. La foto original sigue intacta."
+                        } finally {
+                            applyingRetouch = false
+                        }
+                    }
+                },
+                enabled = !applyingRetouch && !tutorProcessing && !saving && !removingBackground,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+            ) {
+                Text("📦 Mejorar producto", color = EditorDark)
             }
         }
 
