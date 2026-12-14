@@ -75,8 +75,8 @@ object IntelligenceEngineCatalog {
             displayName = "Separación de fondos",
             mode = EngineMode.ON_DEVICE,
             tasks = setOf(IntelligenceTask.BACKGROUND_SEGMENTATION),
-            status = EngineStatus.PLANNED,
-            requiresDownload = true
+            status = EngineStatus.AVAILABLE,
+            requiresDownload = false
         ),
         EngineDescriptor(
             id = "photo_restoration",
