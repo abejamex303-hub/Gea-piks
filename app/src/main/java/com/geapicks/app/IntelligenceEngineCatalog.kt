@@ -68,7 +68,7 @@ object IntelligenceEngineCatalog {
             displayName = "Detección de rostros",
             mode = EngineMode.ON_DEVICE,
             tasks = setOf(IntelligenceTask.FACE_DETECTION),
-            status = EngineStatus.PLANNED
+            status = EngineStatus.AVAILABLE
         ),
         EngineDescriptor(
             id = "background_segmentation",
