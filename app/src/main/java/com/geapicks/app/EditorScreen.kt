@@ -1,6 +1,7 @@
 package com.geapicks.app
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorMatrix as AndroidColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -55,21 +56,47 @@ fun EditorScreen(
     var removingBackground by remember { mutableStateOf(false) }
     var backgroundMessage by remember { mutableStateOf("") }
     var backgroundPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var customRed by remember { mutableFloatStateOf(220f) }
+    var customGreen by remember { mutableFloatStateOf(220f) }
+    var customBlue by remember { mutableFloatStateOf(220f) }
+    var loadingCustomBackground by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
-    fun applyBackground(color: Int?, blur: Boolean, label: String) {
+    fun applyBackground(color: Int?, blur: Boolean, label: String, custom: Bitmap? = null) {
         removingBackground = true
         backgroundMessage = "Aplicando fondo $label en el dispositivo..."
         scope.launch {
             try {
                 backgroundPreview = withContext(Dispatchers.Default) {
-                    BackgroundSegmentationEngine.replaceBackground(bitmap, color, blur)
+                    BackgroundSegmentationEngine.replaceBackground(bitmap, color, blur, custom)
                 }
                 backgroundMessage = "Fondo $label aplicado. Podés guardar el resultado."
+                custom?.recycle()
             } catch (_: Exception) {
                 backgroundMessage = "No se pudo cambiar el fondo. Probá con una foto más clara y nítida."
             } finally {
+                if (custom != null && !custom.isRecycled) custom.recycle()
                 removingBackground = false
+            }
+        }
+    }
+
+    val customBackgroundPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            loadingCustomBackground = true
+            backgroundMessage = "Preparando imagen de fondo..."
+            scope.launch {
+                val custom = withContext(Dispatchers.IO) {
+                    decodeBackgroundBitmap(context, uri, 2048)
+                }
+                loadingCustomBackground = false
+                if (custom != null) {
+                    applyBackground(null, false, "personalizado", custom)
+                } else {
+                    backgroundMessage = "No se pudo abrir esa imagen. Elegí otra fotografía."
+                }
             }
         }
     }
@@ -153,7 +180,7 @@ fun EditorScreen(
                     message = "Mejora automática aplicada. Podés ajustar los controles manualmente."
                 }
             },
-            enabled = !autoEnhancing && !saving,
+            enabled = !autoEnhancing && !saving && !removingBackground && !loadingCustomBackground,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
         ) {
@@ -185,7 +212,7 @@ fun EditorScreen(
                     }
                 }
             },
-            enabled = !detectingFaces && !saving && !autoEnhancing,
+            enabled = !detectingFaces && !saving && !autoEnhancing && !removingBackground && !loadingCustomBackground,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (detectingFaces) "Detectando rostros..." else "Detectar rostros")
@@ -228,6 +255,43 @@ fun EditorScreen(
             enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces,
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (removingBackground) "Procesando fondo..." else "Desenfocar fondo", color = EditorWhite) }
+        Spacer(Modifier.height(10.dp))
+        Text("FONDO PERSONALIZADO", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("Elegí un color propio o usá otra fotografía como fondo.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .background(Color(android.graphics.Color.rgb(customRed.toInt(), customGreen.toInt(), customBlue.toInt())), RoundedCornerShape(10.dp))
+            )
+            Button(
+                onClick = {
+                    val customColor = android.graphics.Color.rgb(customRed.toInt(), customGreen.toInt(), customBlue.toInt())
+                    applyBackground(customColor, false, "personalizado")
+                },
+                enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces && !loadingCustomBackground,
+                modifier = Modifier.weight(2f),
+                colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+            ) { Text("Aplicar color", color = EditorDark) }
+        }
+        EditorSlider("Rojo", customRed, 0f, 255f) { customRed = it }
+        EditorSlider("Verde", customGreen, 0f, 255f) { customGreen = it }
+        EditorSlider("Azul", customBlue, 0f, 255f) { customBlue = it }
+        OutlinedButton(
+            onClick = {
+                customBackgroundPicker.launch(
+                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces && !loadingCustomBackground,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (loadingCustomBackground) "Cargando imagen..." else "Elegir fotografía como fondo", color = EditorWhite)
+        }
         if (backgroundMessage.isNotEmpty()) {
             Text(backgroundMessage, color = EditorGold, fontSize = 13.sp)
         }
@@ -279,7 +343,7 @@ fun EditorScreen(
                 message = ""
                 saveLauncher.launch("Gea-piks-" + System.currentTimeMillis() + ".jpg")
             },
-            enabled = !saving && !autoEnhancing,
+            enabled = !saving && !autoEnhancing && !removingBackground && !loadingCustomBackground,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
         ) {
@@ -405,5 +469,32 @@ private fun EditorSlider(
                 activeTrackColor = EditorGold
             )
         )
+    }
+}
+
+
+private fun decodeBackgroundBitmap(
+    context: android.content.Context,
+    uri: android.net.Uri,
+    maxDimension: Int
+): Bitmap? {
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > maxDimension * 2 ||
+            bounds.outHeight / sample > maxDimension * 2
+        ) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        }
+    } catch (_: Exception) {
+        null
     }
 }
