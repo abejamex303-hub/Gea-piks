@@ -73,6 +73,7 @@ fun EditorScreen(
     var sceneIsProduct by remember { mutableStateOf(false) }
     var productLook by remember { mutableStateOf(ProductLook.CATALOG) }
     var nightLook by remember { mutableStateOf(NightLook.NATURAL) }
+    var restorationLook by remember { mutableStateOf(RestorationLook.CLEAN) }
     var portraitLook by remember { mutableStateOf(PortraitLook.STUDIO) }
     var landscapeLook by remember { mutableStateOf(LandscapeLook.CANON) }
     var showOriginalPreview by remember { mutableStateOf(false) }
@@ -462,6 +463,61 @@ fun EditorScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
                 ) {
                     Text("🌙 Mejorar foto con poca luz", color = EditorDark)
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = EditorPanel),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("RESTAURACIÓN FOTOGRÁFICA", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Reducí ruido y recuperá contraste y detalle con un proceso local. No reconstruye partes faltantes ni modifica rasgos.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RestorationLook.values().forEach { look ->
+                        OutlinedButton(
+                            onClick = { restorationLook = look },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 3.dp)
+                        ) {
+                            Text(
+                                if (restorationLook == look) "✓ ${look.title}" else look.title,
+                                color = if (restorationLook == look) EditorGold else EditorWhite,
+                                fontSize = 9.sp
+                            )
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        applyingRetouch = true
+                        showOriginalPreview = false
+                        message = "Restaurando fotografía en el dispositivo..."
+                        scope.launch {
+                            try {
+                                val source = retouchPreview ?: backgroundPreview ?: bitmap
+                                val result = withContext(Dispatchers.Default) {
+                                    PhotoRestorationEngine.apply(source, restorationLook)
+                                }
+                                retouchPreview = result
+                                message = "Restauración aplicada. Compará el resultado con el original antes de guardar."
+                            } catch (_: Exception) {
+                                message = "No se pudo restaurar la fotografía. La original sigue intacta."
+                            } finally {
+                                applyingRetouch = false
+                            }
+                        }
+                    },
+                    enabled = !applyingRetouch && !tutorProcessing && !saving && !removingBackground,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+                ) {
+                    Text("✨ Restaurar fotografía", color = EditorDark)
                 }
             }
         }
