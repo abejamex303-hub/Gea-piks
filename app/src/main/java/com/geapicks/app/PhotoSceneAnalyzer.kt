@@ -107,22 +107,24 @@ object PhotoSceneAnalyzer {
             averageSaturation
         }
 
-        // Give landscapes priority when broad sky/vegetation cues are present.
+        // Detect large areas of sky first: backlit landscapes can have
+        // low average saturation because trees and foreground are in shadow.
         val landscapeCue = blueRatio > 0.09 ||
             greenRatio > 0.13 ||
+            upperBlueRatio > 0.30 ||
             (upperBlueRatio > 0.18 && greenRatio > 0.045)
 
         return when {
-            averageSaturation < 0.16 && deviation > 0.22 && edgeActivity > 0.035 ->
-                PhotoSceneResult(
-                    "Posible documento",
-                    "Revisá legibilidad, contraste y que el papel quede bien iluminado."
-                )
-
             landscapeCue ->
                 PhotoSceneResult(
                     "Posible paisaje",
                     "Podés equilibrar cielo y sombras, recuperar detalles y mantener naturales los colores."
+                )
+
+            averageSaturation < 0.16 && deviation > 0.22 && edgeActivity > 0.035 ->
+                PhotoSceneResult(
+                    "Posible documento",
+                    "Revisá legibilidad, contraste y que el papel quede bien iluminado."
                 )
 
             averageSaturation > 0.24 &&
