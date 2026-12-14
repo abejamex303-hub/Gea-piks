@@ -103,7 +103,17 @@ fun GeaPicksApp() {
         }
     }
 
-    if (photoBitmap != null) {
+    if (photoBitmap != null && selectedMode == "Imprimir fotografías") {
+        PrintLayoutScreen(
+            bitmap = photoBitmap!!,
+            onBack = {
+                selectedMode = ""
+                selectedUri = null
+                photoBitmap = null
+                errorMessage = ""
+            }
+        )
+    } else if (photoBitmap != null) {
         EditorScreen(
             bitmap = photoBitmap!!,
             onBack = {
