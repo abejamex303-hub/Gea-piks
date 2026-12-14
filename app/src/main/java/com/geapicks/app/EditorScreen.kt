@@ -68,6 +68,7 @@ fun EditorScreen(
     var tutorProcessing by remember { mutableStateOf(false) }
     var sceneAnalyzing by remember { mutableStateOf(false) }
     var sceneMessage by remember { mutableStateOf("") }
+    var sceneIsLandscape by remember { mutableStateOf(false) }
     var showOriginalPreview by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
     var faceMessage by remember { mutableStateOf("") }
@@ -283,6 +284,7 @@ fun EditorScreen(
                             PhotoSceneAnalyzer.analyze(bitmap, faces.size)
                         }
                         sceneMessage = "Tipo de foto: ${result.label}. ${result.recommendation}"
+                        sceneIsLandscape = result.label.contains("paisaje", ignoreCase = true)
                     } catch (_: Exception) {
                         sceneMessage = "No se pudo identificar la escena. La fotografía original sigue intacta."
                     } finally {
@@ -294,6 +296,36 @@ fun EditorScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (sceneAnalyzing) "Analizando escena..." else "🔎 Identificar tipo de fotografía", color = EditorWhite)
+        }
+
+        if (sceneIsLandscape) {
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    applyingRetouch = true
+                    showOriginalPreview = false
+                    message = "Mejorando cielo, sombras y colores del paisaje..."
+                    scope.launch {
+                        try {
+                            val source = retouchPreview ?: backgroundPreview ?: bitmap
+                            val result = withContext(Dispatchers.Default) {
+                                LandscapeEnhancementEngine.apply(source)
+                            }
+                            retouchPreview = result
+                            message = "Mejora de paisaje aplicada. Compará con el original antes de guardar."
+                        } catch (_: Exception) {
+                            message = "No se pudo mejorar el paisaje. La foto original sigue intacta."
+                        } finally {
+                            applyingRetouch = false
+                        }
+                    }
+                },
+                enabled = !applyingRetouch && !tutorProcessing && !saving && !removingBackground,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+            ) {
+                Text("🌄 Mejorar este paisaje", color = EditorDark)
+            }
         }
 
         Spacer(Modifier.height(16.dp))
