@@ -49,6 +49,7 @@ fun EditorScreen(
     var contrast by remember { mutableFloatStateOf(1f) }
     var saturation by remember { mutableFloatStateOf(1f) }
     var rotation by remember { mutableFloatStateOf(0f) }
+    var cropRatio by remember { mutableStateOf<Float?>(null) }
     var saving by remember { mutableStateOf(false) }
     var autoEnhancing by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
@@ -123,7 +124,7 @@ fun EditorScreen(
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     try {
-                        val edited = renderEditedBitmap(backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation)
+                        val edited = renderEditedBitmap(backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation, cropRatio)
                         context.contentResolver.openOutputStream(uri)?.use { output ->
                             edited.compress(Bitmap.CompressFormat.JPEG, 95, output)
                         } ?: false
@@ -157,9 +158,9 @@ fun EditorScreen(
                 contentDescription = "Vista previa de la fotografía",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 220.dp, max = 420.dp)
+                    .then(if (cropRatio != null) Modifier.aspectRatio(cropRatio!!) else Modifier.heightIn(min = 220.dp, max = 420.dp))
                     .graphicsLayer { rotationZ = rotation },
-                contentScale = ContentScale.Fit,
+                contentScale = if (cropRatio != null) ContentScale.Crop else ContentScale.Fit,
                 colorFilter = ColorFilter.colorMatrix(colorMatrix)
             )
         }
@@ -312,6 +313,18 @@ fun EditorScreen(
         }
 
         Spacer(Modifier.height(16.dp))
+        Text("RECORTE PARA CARNET", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("Elegí el formato. El encuadre se aplica al centro y no modifica los rasgos del rostro.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { cropRatio = 1f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("4×4", color = EditorWhite) }
+            OutlinedButton(onClick = { cropRatio = 0.75f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("3×4", color = EditorWhite) }
+            OutlinedButton(onClick = { cropRatio = 2f / 3f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("4×6", color = EditorWhite) }
+            OutlinedButton(onClick = { cropRatio = null }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Original", color = EditorWhite) }
+        }
+        Text("El recorte elegido se aplicará también al guardar.", color = EditorGold, fontSize = 12.sp)
+
+        Spacer(Modifier.height(16.dp))
         EditorSlider("Brillo", brightness, -0.5f, 0.5f) { brightness = it }
         EditorSlider("Contraste", contrast, 0.5f, 1.8f) { contrast = it }
         EditorSlider("Saturación", saturation, 0f, 2f) { saturation = it }
@@ -328,6 +341,7 @@ fun EditorScreen(
                     contrast = 1f
                     saturation = 1f
                     rotation = 0f
+                    cropRatio = null
                     backgroundPreview = null
                     backgroundMessage = ""
                     message = ""
@@ -418,12 +432,23 @@ private fun renderEditedBitmap(
     brightness: Float,
     contrast: Float,
     saturation: Float,
-    rotation: Float
+    rotation: Float,
+    cropRatio: Float?
 ): Bitmap {
+    val working = if (cropRatio != null && cropRatio > 0f) {
+        val sourceRatio = source.width.toFloat() / source.height.toFloat()
+        if (sourceRatio > cropRatio) {
+            val cropWidth = (source.height * cropRatio).toInt().coerceIn(1, source.width)
+            Bitmap.createBitmap(source, (source.width - cropWidth) / 2, 0, cropWidth, source.height)
+        } else {
+            val cropHeight = (source.width / cropRatio).toInt().coerceIn(1, source.height)
+            Bitmap.createBitmap(source, 0, (source.height - cropHeight) / 2, source.width, cropHeight)
+        }
+    } else source
     val normalizedRotation = ((rotation.toInt() % 360) + 360) % 360
     val swapDimensions = normalizedRotation == 90 || normalizedRotation == 270
-    val outputWidth = if (swapDimensions) source.height else source.width
-    val outputHeight = if (swapDimensions) source.width else source.height
+    val outputWidth = if (swapDimensions) working.height else working.width
+    val outputHeight = if (swapDimensions) working.width else working.height
     val output = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888)
 
     val color = AndroidColorMatrix().apply {
@@ -443,7 +468,8 @@ private fun renderEditedBitmap(
     val canvas = Canvas(output)
     canvas.translate(outputWidth / 2f, outputHeight / 2f)
     canvas.rotate(rotation)
-    canvas.drawBitmap(source, -source.width / 2f, -source.height / 2f, paint)
+    canvas.drawBitmap(working, -working.width / 2f, -working.height / 2f, paint)
+    if (working !== source) working.recycle()
     return output
 }
 
