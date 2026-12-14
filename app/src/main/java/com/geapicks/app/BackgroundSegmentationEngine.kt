@@ -45,6 +45,27 @@ object BackgroundSegmentationEngine {
                             confidence[i] = buffer.float.coerceIn(0f, 1f)
                         }
 
+                        // Build a small protection zone around confident dark foreground.
+                        // This helps recover low-confidence ponytail/hair pixels connected to the head.
+                        val hairSeeds = ByteArray(maskWidth * maskHeight)
+                        val seedRow = IntArray(source.width)
+                        for (my in 0 until maskHeight) {
+                            val sy = ((my + 0.5f) * source.height / maskHeight).toInt()
+                                .coerceIn(0, source.height - 1)
+                            source.getPixels(seedRow, 0, source.width, 0, sy, source.width, 1)
+                            for (mx in 0 until maskWidth) {
+                                val sx = ((mx + 0.5f) * source.width / maskWidth).toInt()
+                                    .coerceIn(0, source.width - 1)
+                                val pixel = seedRow[sx]
+                                val luminance = (Color.red(pixel) * 0.299f +
+                                    Color.green(pixel) * 0.587f + Color.blue(pixel) * 0.114f)
+                                if (confidence[my * maskWidth + mx] >= 0.35f && luminance < 115f) {
+                                    hairSeeds[my * maskWidth + mx] = 1
+                                }
+                            }
+                        }
+                        val protectedHair = dilateMask(hairSeeds, maskWidth, maskHeight, 18)
+
                         // A low-resolution copy creates a soft background blur
                         // without allocating another full-size pixel array.
                         val background = when {
@@ -111,8 +132,18 @@ object BackgroundSegmentationEngine {
                                     colorDistance(original, up),
                                     colorDistance(original, down)
                                 )
-                                val threshold = if (localEdge >= 42) 0.13f else 0.29f
-                                val edge = ((rawAlpha - threshold) / (0.78f - threshold)).coerceIn(0f, 1f)
+                                val maskIndex = y0 * maskWidth + x0
+                                val isNearDarkHair = protectedHair[maskIndex].toInt() != 0 &&
+                                    (Color.red(original) * 0.299f +
+                                        Color.green(original) * 0.587f +
+                                        Color.blue(original) * 0.114f) < 115f
+                                val threshold = when {
+                                    isNearDarkHair -> 0.055f
+                                    localEdge >= 42 -> 0.13f
+                                    else -> 0.29f
+                                }
+                                val featherEnd = if (isNearDarkHair) 0.62f else 0.78f
+                                val edge = ((rawAlpha - threshold) / (featherEnd - threshold)).coerceIn(0f, 1f)
                                 val alpha = edge * edge * (3f - 2f * edge)
 
 
@@ -147,6 +178,40 @@ object BackgroundSegmentationEngine {
 
     suspend fun replaceBackgroundWithWhite(source: Bitmap): Bitmap =
         replaceBackground(source, Color.WHITE, false)
+
+    private fun dilateMask(input: ByteArray, width: Int, height: Int, radius: Int): ByteArray {
+        val horizontal = ByteArray(input.size)
+        val output = ByteArray(input.size)
+
+        for (y in 0 until height) {
+            var count = 0
+            for (x in 0 until minOf(width, radius + 1)) {
+                if (input[y * width + x].toInt() != 0) count++
+            }
+            for (x in 0 until width) {
+                horizontal[y * width + x] = if (count > 0) 1 else 0
+                val removeX = x - radius
+                val addX = x + radius + 1
+                if (removeX >= 0 && input[y * width + removeX].toInt() != 0) count--
+                if (addX < width && input[y * width + addX].toInt() != 0) count++
+            }
+        }
+
+        for (x in 0 until width) {
+            var count = 0
+            for (y in 0 until minOf(height, radius + 1)) {
+                if (horizontal[y * width + x].toInt() != 0) count++
+            }
+            for (y in 0 until height) {
+                output[y * width + x] = if (count > 0) 1 else 0
+                val removeY = y - radius
+                val addY = y + radius + 1
+                if (removeY >= 0 && horizontal[removeY * width + x].toInt() != 0) count--
+                if (addY < height && horizontal[addY * width + x].toInt() != 0) count++
+            }
+        }
+        return output
+    }
 
     private fun createImageBackground(image: Bitmap, width: Int, height: Int): Bitmap {
         val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
