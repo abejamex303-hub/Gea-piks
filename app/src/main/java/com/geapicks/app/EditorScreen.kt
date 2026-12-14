@@ -69,6 +69,8 @@ fun EditorScreen(
     var sceneAnalyzing by remember { mutableStateOf(false) }
     var sceneMessage by remember { mutableStateOf("") }
     var sceneIsLandscape by remember { mutableStateOf(false) }
+    var sceneIsPortrait by remember { mutableStateOf(false) }
+    var portraitLook by remember { mutableStateOf(PortraitLook.STUDIO) }
     var landscapeLook by remember { mutableStateOf(LandscapeLook.CANON) }
     var showOriginalPreview by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
@@ -286,6 +288,7 @@ fun EditorScreen(
                         }
                         sceneMessage = "Tipo de foto: ${result.label}. ${result.recommendation}"
                         sceneIsLandscape = result.label.contains("paisaje", ignoreCase = true)
+                        sceneIsPortrait = faces.isNotEmpty()
                     } catch (_: Exception) {
                         sceneMessage = "No se pudo identificar la escena. La fotografía original sigue intacta."
                     } finally {
@@ -297,6 +300,61 @@ fun EditorScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (sceneAnalyzing) "Analizando escena..." else "🔎 Identificar tipo de fotografía", color = EditorWhite)
+        }
+
+        if (sceneIsPortrait) {
+            Spacer(Modifier.height(8.dp))
+            Text("PERFIL DE RETRATO", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Mejora luz y tonos de piel sin cambiar rasgos ni proporciones.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PortraitLook.values().forEach { look ->
+                    OutlinedButton(
+                        onClick = { portraitLook = look },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            if (portraitLook == look) "✓ ${look.title}" else look.title,
+                            color = if (portraitLook == look) EditorGold else EditorWhite,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    applyingRetouch = true
+                    showOriginalPreview = false
+                    message = "Mejorando iluminación y tonos del retrato..."
+                    scope.launch {
+                        try {
+                            val source = backgroundPreview ?: bitmap
+                            val faces = FaceDetectionEngine.detect(source)
+                            if (faces.isEmpty()) {
+                                message = "No se detectó un rostro. La foto original sigue intacta."
+                            } else {
+                                val result = withContext(Dispatchers.Default) {
+                                    PortraitEnhancementEngine.apply(source, faces, portraitLook)
+                                }
+                                retouchPreview = result
+                                message = "Perfil de retrato aplicado. Compará con el original antes de guardar."
+                            }
+                        } catch (_: Exception) {
+                            message = "No se pudo mejorar el retrato. La foto original sigue intacta."
+                        } finally {
+                            applyingRetouch = false
+                        }
+                    }
+                },
+                enabled = !applyingRetouch && !tutorProcessing && !saving && !removingBackground,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+            ) {
+                Text("✨ Mejorar retrato", color = EditorDark)
+            }
         }
 
         if (sceneIsLandscape) {
