@@ -2,14 +2,13 @@ package com.geapicks.app
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * Subtle scene-aware enhancement for outdoor landscapes.
- * Lifts shadow detail while gently protecting bright skies and sunset highlights.
- * Runs entirely on the device and does not use a generative model.
+ * Canon-inspired landscape color grade.
+ * Uses a restrained S-curve, highlight roll-off, shadow recovery and subtle
+ * warm-highlight/cool-shadow grading without inventing image detail.
+ * Fully offline and row-buffered for low-memory devices.
  */
 object LandscapeEnhancementEngine {
     fun apply(source: Bitmap): Bitmap {
@@ -23,38 +22,40 @@ object LandscapeEnhancementEngine {
             for (x in 0 until width) {
                 val pixel = row[x]
                 val alpha = Color.alpha(pixel)
-                var r = Color.red(pixel) / 255f
-                var g = Color.green(pixel) / 255f
-                var b = Color.blue(pixel) / 255f
+                val originalR = Color.red(pixel) / 255f
+                val originalG = Color.green(pixel) / 255f
+                val originalB = Color.blue(pixel) / 255f
 
-                val luminance = (0.2126f * r + 0.7152f * g + 0.0722f * b)
-                    .coerceIn(0f, 1f)
+                val luminance = (0.2126f * originalR +
+                    0.7152f * originalG + 0.0722f * originalB).coerceIn(0f, 1f)
 
-                // Lift dark foliage and foreground more than already bright sky.
-                val shadowWeight = (1f - luminance).pow(2)
-                val highlightWeight = ((luminance - 0.72f) / 0.28f).coerceIn(0f, 1f).pow(2)
-                var targetLuminance = luminance +
-                    0.19f * shadowWeight -
-                    0.045f * highlightWeight
+                // Recover only deep shadows; roll off bright sky and sunset highlights.
+                val shadow = (1f - luminance).pow(3)
+                val highlight = ((luminance - 0.62f) / 0.38f).coerceIn(0f, 1f).pow(2)
+                var target = luminance + 0.075f * shadow - 0.085f * highlight
 
-                // Gentle contrast and restrained color enhancement.
-                targetLuminance = ((targetLuminance - 0.46f) * 1.045f + 0.46f)
-                    .coerceIn(0f, 1f)
-                val scale = if (luminance > 0.015f) {
-                    targetLuminance / luminance
-                } else {
-                    1f
-                }
+                // A gentle S-curve restores depth instead of flattening the image.
+                target = (target + (target - 0.5f) * 0.12f *
+                    (1f - kotlin.math.abs(2f * target - 1f))).coerceIn(0f, 1f)
 
-                r = (r * scale).coerceIn(0f, 1f)
-                g = (g * scale).coerceIn(0f, 1f)
-                b = (b * scale).coerceIn(0f, 1f)
+                val scale = if (luminance > 0.012f) target / luminance else 1f
+                var r = (originalR * scale).coerceIn(0f, 1f)
+                var g = (originalG * scale).coerceIn(0f, 1f)
+                var b = (originalB * scale).coerceIn(0f, 1f)
 
-                val newLuminance = (0.2126f * r + 0.7152f * g + 0.0722f * b)
-                val saturationBoost = 1.10f
-                r = (newLuminance + (r - newLuminance) * saturationBoost).coerceIn(0f, 1f)
-                g = (newLuminance + (g - newLuminance) * saturationBoost).coerceIn(0f, 1f)
-                b = (newLuminance + (b - newLuminance) * saturationBoost).coerceIn(0f, 1f)
+                val newLum = (0.2126f * r + 0.7152f * g + 0.0722f * b)
+                // Mild color richness, avoiding the artificial oversaturated look.
+                val saturation = 1.075f
+                r = (newLum + (r - newLum) * saturation).coerceIn(0f, 1f)
+                g = (newLum + (g - newLum) * saturation).coerceIn(0f, 1f)
+                b = (newLum + (b - newLum) * saturation).coerceIn(0f, 1f)
+
+                // Very subtle cinematic color separation: warm highlights, neutral shadows.
+                val warm = highlight * 0.012f
+                val cool = shadow * 0.006f
+                r = (r + warm - cool * 0.35f).coerceIn(0f, 1f)
+                g = (g + warm * 0.18f).coerceIn(0f, 1f)
+                b = (b - warm * 0.65f + cool).coerceIn(0f, 1f)
 
                 row[x] = Color.argb(
                     alpha,
