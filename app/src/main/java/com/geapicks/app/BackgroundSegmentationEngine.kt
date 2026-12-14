@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.Segmenter
@@ -21,7 +22,8 @@ object BackgroundSegmentationEngine {
     suspend fun replaceBackground(
         source: Bitmap,
         backgroundColor: Int?,
-        blurBackground: Boolean
+        blurBackground: Boolean,
+        customBackground: Bitmap? = null
     ): Bitmap = suspendCancellableCoroutine { continuation ->
         val options = SelfieSegmenterOptions.Builder()
             .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
@@ -45,6 +47,7 @@ object BackgroundSegmentationEngine {
                         // A low-resolution copy creates a soft background blur
                         // without allocating another full-size pixel array.
                         val background = when {
+                            customBackground != null -> createImageBackground(customBackground, source.width, source.height)
                             backgroundColor != null -> null
                             blurBackground -> createSoftBackground(source)
                             else -> null
@@ -118,6 +121,26 @@ object BackgroundSegmentationEngine {
 
     suspend fun replaceBackgroundWithWhite(source: Bitmap): Bitmap =
         replaceBackground(source, Color.WHITE, false)
+
+    private fun createImageBackground(image: Bitmap, width: Int, height: Int): Bitmap {
+        val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val scale = maxOf(width.toFloat() / image.width, height.toFloat() / image.height)
+        val scaledWidth = image.width * scale
+        val scaledHeight = image.height * scale
+        val destination = RectF(
+            (width - scaledWidth) / 2f,
+            (height - scaledHeight) / 2f,
+            (width + scaledWidth) / 2f,
+            (height + scaledHeight) / 2f
+        )
+        Canvas(result).drawBitmap(
+            image,
+            null,
+            destination,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
+        return result
+    }
 
     private fun createSoftBackground(source: Bitmap): Bitmap {
         val smallWidth = (source.width / 12).coerceAtLeast(1)
