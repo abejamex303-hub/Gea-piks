@@ -86,12 +86,31 @@ object BackgroundSegmentationEngine {
                                 val bottom = confidence[y1 * maskWidth + x0] * (1f - fx) +
                                     confidence[y1 * maskWidth + x1] * fx
                                 val rawAlpha = (top * (1f - fy) + bottom * fy).coerceIn(0f, 1f)
-                                // Hair strands often have lower segmentation confidence than skin or clothing.
-                                // Keep a wider soft transition so fine, semi-transparent hair is not discarded.
-                                val edge = ((rawAlpha - 0.12f) / 0.60f).coerceIn(0f, 1f)
+                                val original = sourceRow[x]
+
+                                // Refine the matte adaptively: low-confidence areas in flat regions
+                                // are usually background spill, while fine hair creates real color edges.
+                                // This lets us reject grey background fragments without hard-cutting strands.
+                                val left = sourceRow[(x - 1).coerceAtLeast(0)]
+                                val right = sourceRow[(x + 1).coerceAtMost(source.width - 1)]
+                                val up = if (y > 0) source.getPixel(x, y - 1) else original
+                                val down = if (y < source.height - 1) source.getPixel(x, y + 1) else original
+                                fun colorDistance(a: Int, b: Int): Int {
+                                    return kotlin.math.abs(Color.red(a) - Color.red(b)) +
+                                        kotlin.math.abs(Color.green(a) - Color.green(b)) +
+                                        kotlin.math.abs(Color.blue(a) - Color.blue(b))
+                                }
+                                val localEdge = maxOf(
+                                    colorDistance(original, left),
+                                    colorDistance(original, right),
+                                    colorDistance(original, up),
+                                    colorDistance(original, down)
+                                )
+                                val threshold = if (localEdge >= 42) 0.13f else 0.29f
+                                val edge = ((rawAlpha - threshold) / (0.78f - threshold)).coerceIn(0f, 1f)
                                 val alpha = edge * edge * (3f - 2f * edge)
 
-                                val original = sourceRow[x]
+
                                 val bg = backgroundRow[x]
                                 val rBg = if (background != null) Color.red(bg) else bgRed
                                 val gBg = if (background != null) Color.green(bg) else bgGreen
