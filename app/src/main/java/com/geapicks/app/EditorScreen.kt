@@ -69,6 +69,7 @@ fun EditorScreen(
     var sceneAnalyzing by remember { mutableStateOf(false) }
     var sceneMessage by remember { mutableStateOf("") }
     var sceneIsLandscape by remember { mutableStateOf(false) }
+    var landscapeLook by remember { mutableStateOf(LandscapeLook.CANON) }
     var showOriginalPreview by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
     var faceMessage by remember { mutableStateOf("") }
@@ -300,6 +301,26 @@ fun EditorScreen(
 
         if (sceneIsLandscape) {
             Spacer(Modifier.height(8.dp))
+            Text("PERFIL DE PAISAJE", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Elegí el acabado antes de aplicar la mejora.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                LandscapeLook.values().forEach { look ->
+                    OutlinedButton(
+                        onClick = { landscapeLook = look },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            if (landscapeLook == look) "✓ ${look.title}" else look.title,
+                            color = if (landscapeLook == look) EditorGold else EditorWhite,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
             Button(
                 onClick = {
                     applyingRetouch = true
@@ -309,7 +330,7 @@ fun EditorScreen(
                         try {
                             val source = retouchPreview ?: backgroundPreview ?: bitmap
                             val result = withContext(Dispatchers.Default) {
-                                LandscapeEnhancementEngine.apply(source)
+                                LandscapeEnhancementEngine.apply(source, landscapeLook)
                             }
                             retouchPreview = result
                             message = "Mejora de paisaje aplicada. Compará con el original antes de guardar."
