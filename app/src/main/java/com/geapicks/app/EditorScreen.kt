@@ -161,6 +161,7 @@ fun EditorScreen(
                     .then(if (cropRatio != null) Modifier.aspectRatio(cropRatio!!) else Modifier.heightIn(min = 220.dp, max = 420.dp))
                     .graphicsLayer { rotationZ = rotation },
                 contentScale = if (cropRatio != null) ContentScale.Crop else ContentScale.Fit,
+                alignment = if (cropRatio == 1f) androidx.compose.ui.BiasAlignment(0f, -0.5f) else androidx.compose.ui.Alignment.Center,
                 colorFilter = ColorFilter.colorMatrix(colorMatrix)
             )
         }
@@ -442,7 +443,12 @@ private fun renderEditedBitmap(
             Bitmap.createBitmap(source, (source.width - cropWidth) / 2, 0, cropWidth, source.height)
         } else {
             val cropHeight = (source.width / cropRatio).toInt().coerceIn(1, source.height)
-            Bitmap.createBitmap(source, 0, (source.height - cropHeight) / 2, source.width, cropHeight)
+            val verticalOffset = if (cropRatio == 1f) {
+                ((source.height - cropHeight) * 0.25f).toInt()
+            } else {
+                (source.height - cropHeight) / 2
+            }
+            Bitmap.createBitmap(source, 0, verticalOffset, source.width, cropHeight)
         }
     } else source
     val normalizedRotation = ((rotation.toInt() % 360) + 360) % 360
