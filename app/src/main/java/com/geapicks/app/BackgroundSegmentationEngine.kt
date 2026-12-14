@@ -86,7 +86,7 @@ object BackgroundSegmentationEngine {
                                 val bottom = confidence[y1 * maskWidth + x0] * (1f - fx) +
                                     confidence[y1 * maskWidth + x1] * fx
                                 val rawAlpha = (top * (1f - fy) + bottom * fy).coerceIn(0f, 1f)
-                                val edge = ((rawAlpha - 0.08f) / 0.84f).coerceIn(0f, 1f)
+                                val edge = ((rawAlpha - 0.30f) / 0.55f).coerceIn(0f, 1f)
                                 val alpha = edge * edge * (3f - 2f * edge)
 
                                 val original = sourceRow[x]
