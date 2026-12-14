@@ -12,6 +12,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -50,6 +52,9 @@ fun EditorScreen(
     var saturation by remember { mutableFloatStateOf(1f) }
     var rotation by remember { mutableFloatStateOf(0f) }
     var cropRatio by remember { mutableStateOf<Float?>(null) }
+    var cropZoom by remember { mutableFloatStateOf(1f) }
+    var cropOffsetX by remember { mutableFloatStateOf(0f) }
+    var cropOffsetY by remember { mutableFloatStateOf(0f) }
     var saving by remember { mutableStateOf(false) }
     var autoEnhancing by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
@@ -124,7 +129,7 @@ fun EditorScreen(
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     try {
-                        val edited = renderEditedBitmap(backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation, cropRatio)
+                        val edited = renderEditedBitmap(backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation, cropRatio, cropZoom, cropOffsetX, cropOffsetY)
                         context.contentResolver.openOutputStream(uri)?.use { output ->
                             edited.compress(Bitmap.CompressFormat.JPEG, 95, output)
                         } ?: false
@@ -159,7 +164,22 @@ fun EditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (cropRatio != null) Modifier.aspectRatio(cropRatio!!) else Modifier.heightIn(min = 220.dp, max = 420.dp))
-                    .graphicsLayer { rotationZ = rotation },
+                     .pointerInput(cropRatio) {
+                        if (cropRatio != null) {
+                            detectTransformGestures { _, pan, zoomChange, _ ->
+                                cropZoom = (cropZoom * zoomChange).coerceIn(1f, 4f)
+                                cropOffsetX += pan.x
+                                cropOffsetY += pan.y
+                            }
+                        }
+                    }
+                    .graphicsLayer {
+                        rotationZ = rotation
+                        scaleX = if (cropRatio != null) cropZoom else 1f
+                        scaleY = if (cropRatio != null) cropZoom else 1f
+                        translationX = if (cropRatio != null) cropOffsetX else 0f
+                        translationY = if (cropRatio != null) cropOffsetY else 0f
+                    },
                 contentScale = if (cropRatio != null) ContentScale.Crop else ContentScale.Fit,
                 alignment = if (cropRatio == 1f) androidx.compose.ui.BiasAlignment(0f, -0.5f) else androidx.compose.ui.Alignment.Center,
                 colorFilter = ColorFilter.colorMatrix(colorMatrix)
@@ -318,12 +338,17 @@ fun EditorScreen(
         Text("Elegí el formato. El encuadre se aplica al centro y no modifica los rasgos del rostro.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { cropRatio = 1f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("4×4", color = EditorWhite) }
-            OutlinedButton(onClick = { cropRatio = 0.75f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("3×4", color = EditorWhite) }
-            OutlinedButton(onClick = { cropRatio = 2f / 3f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("4×6", color = EditorWhite) }
-            OutlinedButton(onClick = { cropRatio = null }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Original", color = EditorWhite) }
+            OutlinedButton(onClick = { cropRatio = 1f; cropZoom = 1f; cropOffsetX = 0f; cropOffsetY = 0f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("4×4", color = EditorWhite) }
+            OutlinedButton(onClick = { cropRatio = 0.75f; cropZoom = 1f; cropOffsetX = 0f; cropOffsetY = 0f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("3×4", color = EditorWhite) }
+            OutlinedButton(onClick = { cropRatio = 2f / 3f; cropZoom = 1f; cropOffsetX = 0f; cropOffsetY = 0f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("4×6", color = EditorWhite) }
+            OutlinedButton(onClick = { cropRatio = null; cropZoom = 1f; cropOffsetX = 0f; cropOffsetY = 0f }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Original", color = EditorWhite) }
         }
-        Text("El recorte elegido se aplicará también al guardar.", color = EditorGold, fontSize = 12.sp)
+        Text(if (cropRatio != null) "Mové con un dedo y pellizcá con dos para ajustar. Zoom: ${String.format(Locale.US, "%.1f", cropZoom)}×" else "El recorte elegido se aplicará también al guardar.", color = EditorGold, fontSize = 12.sp)
+        if (cropRatio != null) {
+            TextButton(onClick = { cropZoom = 1f; cropOffsetX = 0f; cropOffsetY = 0f }, modifier = Modifier.fillMaxWidth()) {
+                Text("Centrar encuadre", color = EditorWhite)
+            }
+        }
 
         Spacer(Modifier.height(16.dp))
         EditorSlider("Brillo", brightness, -0.5f, 0.5f) { brightness = it }
@@ -343,6 +368,9 @@ fun EditorScreen(
                     saturation = 1f
                     rotation = 0f
                     cropRatio = null
+                    cropZoom = 1f
+                    cropOffsetX = 0f
+                    cropOffsetY = 0f
                     backgroundPreview = null
                     backgroundMessage = ""
                     message = ""
@@ -434,22 +462,41 @@ private fun renderEditedBitmap(
     contrast: Float,
     saturation: Float,
     rotation: Float,
-    cropRatio: Float?
+    cropRatio: Float?,
+    cropZoom: Float,
+    cropOffsetX: Float,
+    cropOffsetY: Float
 ): Bitmap {
     val working = if (cropRatio != null && cropRatio > 0f) {
         val sourceRatio = source.width.toFloat() / source.height.toFloat()
+        val baseWidth: Float
+        val baseHeight: Float
+        val baseLeft: Float
+        val baseTop: Float
         if (sourceRatio > cropRatio) {
-            val cropWidth = (source.height * cropRatio).toInt().coerceIn(1, source.width)
-            Bitmap.createBitmap(source, (source.width - cropWidth) / 2, 0, cropWidth, source.height)
+            baseHeight = source.height.toFloat()
+            baseWidth = (source.height * cropRatio).coerceAtMost(source.width.toFloat())
+            baseLeft = (source.width - baseWidth) / 2f
+            baseTop = 0f
         } else {
-            val cropHeight = (source.width / cropRatio).toInt().coerceIn(1, source.height)
-            val verticalOffset = if (cropRatio == 1f) {
-                ((source.height - cropHeight) * 0.25f).toInt()
-            } else {
-                (source.height - cropHeight) / 2
-            }
-            Bitmap.createBitmap(source, 0, verticalOffset, source.width, cropHeight)
+            baseWidth = source.width.toFloat()
+            baseHeight = (source.width / cropRatio).coerceAtMost(source.height.toFloat())
+            baseLeft = 0f
+            baseTop = if (cropRatio == 1f) (source.height - baseHeight) * 0.25f else (source.height - baseHeight) / 2f
         }
+        val zoom = cropZoom.coerceIn(1f, 4f)
+        val width = (baseWidth / zoom).coerceAtLeast(1f)
+        val height = (baseHeight / zoom).coerceAtLeast(1f)
+        val previewScale = 1000f / baseWidth
+        val centerX = baseLeft + baseWidth / 2f - cropOffsetX / (previewScale * zoom)
+        val centerY = baseTop + baseHeight / 2f - cropOffsetY / (previewScale * zoom)
+        val left = (centerX - width / 2f).coerceIn(0f, source.width - width)
+        val top = (centerY - height / 2f).coerceIn(0f, source.height - height)
+        val x = left.toInt().coerceIn(0, source.width - 1)
+        val y = top.toInt().coerceIn(0, source.height - 1)
+        val w = width.toInt().coerceIn(1, source.width - x)
+        val h = height.toInt().coerceIn(1, source.height - y)
+        Bitmap.createBitmap(source, x, y, w, h)
     } else source
     val normalizedRotation = ((rotation.toInt() % 360) + 360) % 360
     val swapDimensions = normalizedRotation == 90 || normalizedRotation == 270
