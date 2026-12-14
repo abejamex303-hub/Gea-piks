@@ -52,6 +52,9 @@ fun EditorScreen(
     var autoEnhancing by remember { mutableStateOf(false) }
     var detectingFaces by remember { mutableStateOf(false) }
     var faceMessage by remember { mutableStateOf("") }
+    var removingBackground by remember { mutableStateOf(false) }
+    var backgroundMessage by remember { mutableStateOf("") }
+    var backgroundPreview by remember { mutableStateOf<Bitmap?>(null) }
     var message by remember { mutableStateOf("") }
 
     val colorMatrix = remember(brightness, contrast, saturation) {
@@ -76,7 +79,7 @@ fun EditorScreen(
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     try {
-                        val edited = renderEditedBitmap(bitmap, brightness, contrast, saturation, rotation)
+                        val edited = renderEditedBitmap(backgroundPreview ?: bitmap, brightness, contrast, saturation, rotation)
                         context.contentResolver.openOutputStream(uri)?.use { output ->
                             edited.compress(Bitmap.CompressFormat.JPEG, 95, output)
                         } ?: false
@@ -106,7 +109,7 @@ fun EditorScreen(
             shape = RoundedCornerShape(18.dp)
         ) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = (backgroundPreview ?: bitmap).asImageBitmap(),
                 contentDescription = "Vista previa de la fotografía",
                 modifier = Modifier
                     .fillMaxWidth()
@@ -175,6 +178,48 @@ fun EditorScreen(
         }
         Text("Detección facial local. No retoca ni cambia el rostro.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
 
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = {
+                removingBackground = true
+                backgroundMessage = "Separando persona y fondo en el dispositivo..."
+                scope.launch {
+                    try {
+                        backgroundPreview = withContext(Dispatchers.Default) {
+                            BackgroundSegmentationEngine.replaceBackgroundWithWhite(bitmap)
+                        }
+                        backgroundMessage = "Fondo blanco aplicado. Podés guardar el resultado."
+                    } catch (_: Exception) {
+                        backgroundMessage = "No se pudo separar el fondo. Probá con una foto donde la persona se vea completa y nítida."
+                    } finally {
+                        removingBackground = false
+                    }
+                }
+            },
+            enabled = !removingBackground && !saving && !autoEnhancing && !detectingFaces,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (removingBackground) "Separando fondo..." else "Quitar fondo · Blanco")
+        }
+        if (backgroundMessage.isNotEmpty()) {
+            Text(backgroundMessage, color = EditorGold, fontSize = 13.sp)
+        }
+        Text(
+            "Separación de persona en el dispositivo. No se envía la foto a internet.",
+            color = EditorWhite.copy(alpha = 0.58f),
+            fontSize = 11.sp
+        )
+        if (backgroundPreview != null) {
+            TextButton(
+                onClick = {
+                    backgroundPreview = null
+                    backgroundMessage = "Se restauró la fotografía original."
+                },
+                enabled = !saving && !removingBackground,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Restaurar fondo original", color = EditorWhite) }
+        }
+
         Spacer(Modifier.height(16.dp))
         EditorSlider("Brillo", brightness, -0.5f, 0.5f) { brightness = it }
         EditorSlider("Contraste", contrast, 0.5f, 1.8f) { contrast = it }
@@ -192,6 +237,8 @@ fun EditorScreen(
                     contrast = 1f
                     saturation = 1f
                     rotation = 0f
+                    backgroundPreview = null
+                    backgroundMessage = ""
                     message = ""
                 },
                 enabled = !saving && !autoEnhancing,
