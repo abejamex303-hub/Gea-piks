@@ -16,7 +16,8 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * Separación local de personas. Permite fondos lisos o desenfoque.
- * La máscara se suaviza y la composición se procesa por filas.
+ * La máscara se refina según los bordes de color para proteger el cabello y limpiar restos del fondo.
+ * La composición se procesa por filas para limitar el uso de memoria.
  */
 object BackgroundSegmentationEngine {
     suspend fun replaceBackground(
