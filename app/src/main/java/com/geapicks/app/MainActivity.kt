@@ -1,4 +1,3 @@
-
 package com.geapicks.app
 
 import android.graphics.Bitmap
@@ -10,19 +9,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,10 +29,8 @@ private val Gold = Color(0xFFD6B66A)
 private val White = Color(0xFFF5F3ED)
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             MaterialTheme {
                 GeaPicksApp()
@@ -50,9 +41,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun GeaPicksApp() {
-
     val context = LocalContext.current
-
     var selectedMode by remember { mutableStateOf("") }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var photoBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -77,211 +66,138 @@ fun GeaPicksApp() {
     }
 
     LaunchedEffect(selectedUri) {
-
         val uri = selectedUri
-
         if (uri != null) {
-
             loading = true
             photoBitmap = null
-
             val result = withContext(Dispatchers.IO) {
                 try {
-                    context.contentResolver
-                        .openInputStream(uri)
-                        ?.use { stream ->
-                            BitmapFactory.decodeStream(stream)
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val bytes = stream.readBytes()
+                        val bounds = BitmapFactory.Options().apply {
+                            inJustDecodeBounds = true
                         }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        var sample = 1
+                        val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+                        while (maxDimension / sample > 2048) sample *= 2
+                        val options = BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                    }
                 } catch (e: Exception) {
                     null
                 }
             }
-
             photoBitmap = result
-
             errorMessage = if (result == null) {
-                "No se pudo cargar la fotografía."
+                "No se pudo cargar la fotografía. Probá con otra imagen."
             } else {
                 ""
             }
-
             loading = false
-
         } else {
             photoBitmap = null
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Dark)
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp)
-    ) {
-
-        Text(
-            text = "GEA PICK'S",
-            color = Gold,
-            fontSize = 27.sp,
-            fontWeight = FontWeight.Bold
+    if (photoBitmap != null) {
+        EditorScreen(
+            bitmap = photoBitmap!!,
+            onBack = {
+                selectedMode = ""
+                selectedUri = null
+                photoBitmap = null
+                errorMessage = ""
+            },
+            onChooseAnother = imageLauncher
         )
-
-        Text(
-            text = "Tu estudio fotográfico inteligente",
-            color = White.copy(alpha = 0.7f),
-            fontSize = 14.sp
-        )
-
-        Spacer(modifier = Modifier.height(30.dp))
-
-        if (selectedMode.isEmpty()) {
-
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Dark)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
             Text(
-                text = "¿Qué vamos a crear hoy?",
-                color = White,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            HomeOption(
-                icon = "📸",
-                title = "Foto carnet",
-                description = "DNI, pasaporte y formato 4x4"
-            ) {
-                selectedMode = "Foto carnet"
-                imageLauncher()
-            }
-
-            HomeOption(
-                icon = "✨",
-                title = "Editor inteligente",
-                description = "Mejorá luz, color y nitidez"
-            ) {
-                selectedMode = "Editor inteligente"
-                imageLauncher()
-            }
-
-            HomeOption(
-                icon = "🖼️",
-                title = "Estudio fotográfico",
-                description = "Fondos y retoques profesionales"
-            ) {
-                selectedMode = "Estudio fotográfico"
-                imageLauncher()
-            }
-
-            HomeOption(
-                icon = "🖨️",
-                title = "Imprimir fotografías",
-                description = "Prepará tus fotos para imprimir"
-            ) {
-                selectedMode = "Imprimir fotografías"
-                imageLauncher()
-            }
-
-        } else {
-
-            Text(
-                text = selectedMode,
+                text = "GEA PICK'S",
                 color = Gold,
-                fontSize = 23.sp,
+                fontSize = 27.sp,
                 fontWeight = FontWeight.Bold
             )
+            Text(
+                text = "Tu estudio fotográfico inteligente",
+                color = White.copy(alpha = 0.7f),
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(30.dp))
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            when {
-
-                loading -> {
-
-                    CircularProgressIndicator(color = Gold)
-
-                    Text(
-                        text = "Cargando fotografía...",
-                        color = White
-                    )
-                }
-
-                photoBitmap != null -> {
-
-                    Image(
-                        bitmap = photoBitmap!!.asImageBitmap(),
-                        contentDescription = "Fotografía seleccionada",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp),
-                        contentScale = ContentScale.Fit
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Text(
-                        text = "Fotografía cargada correctamente",
-                        color = Gold
-                    )
-                }
-
-                errorMessage.isNotEmpty() -> {
-
-                    Text(
-                        text = errorMessage,
-                        color = Color.Red
-                    )
-                }
-
-                else -> {
-
-                    Text(
-                        text = "Seleccioná una fotografía de tu galería.",
-                        color = White
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Button(
-                onClick = imageLauncher,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Gold
-                )
-            ) {
+            if (loading) {
+                CircularProgressIndicator(color = Gold)
+                Spacer(Modifier.height(12.dp))
+                Text("Cargando fotografía...", color = White)
+            } else if (selectedMode.isNotEmpty()) {
+                Text(selectedMode, color = Gold, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Elegir otra fotografía",
-                    color = Dark
+                    errorMessage.ifEmpty { "Seleccioná una fotografía de tu galería." },
+                    color = if (errorMessage.isEmpty()) White else Color.Red
                 )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedButton(
-                onClick = {
-                    selectedMode = ""
-                    selectedUri = null
-                    photoBitmap = null
-                    errorMessage = ""
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = imageLauncher,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold)
+                ) {
+                    Text("Elegir fotografía", color = Dark)
+                }
+                TextButton(
+                    onClick = {
+                        selectedMode = ""
+                        selectedUri = null
+                        errorMessage = ""
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Volver al inicio", color = White)
+                }
+            } else {
                 Text(
-                    text = "Volver al inicio",
-                    color = White
+                    "¿Qué vamos a crear hoy?",
+                    color = White,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
+                Spacer(Modifier.height(22.dp))
+                HomeOption("📸", "Foto carnet", "DNI, pasaporte y formato 4x4") {
+                    selectedMode = "Foto carnet"
+                    imageLauncher()
+                }
+                HomeOption("✨", "Editor inteligente", "Mejorá luz, color y nitidez") {
+                    selectedMode = "Editor inteligente"
+                    imageLauncher()
+                }
+                HomeOption("🖼️", "Estudio fotográfico", "Fondos y retoques profesionales") {
+                    selectedMode = "Estudio fotográfico"
+                    imageLauncher()
+                }
+                HomeOption("🖨️", "Imprimir fotografías", "Prepará tus fotos para imprimir") {
+                    selectedMode = "Imprimir fotografías"
+                    imageLauncher()
+                }
             }
+
+            Spacer(Modifier.weight(1f))
+            Text(
+                "EDICIÓN LOCAL · PRIVACIDAD EN TU DISPOSITIVO",
+                color = Gold.copy(alpha = 0.8f),
+                fontSize = 10.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
         }
-
-        Spacer(modifier = Modifier.height(30.dp))
-
-        Text(
-            text = "EDICIÓN LOCAL · PRIVACIDAD EN TU DISPOSITIVO",
-            color = Gold.copy(alpha = 0.8f),
-            fontSize = 10.sp,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        )
     }
 }
 
@@ -292,44 +208,22 @@ fun HomeOption(
     description: String,
     onClick: () -> Unit
 ) {
-
     Card(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Panel
-        )
+        colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
-
         Row(
             modifier = Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
-            Text(
-                text = icon,
-                fontSize = 28.sp
-            )
-
-            Spacer(modifier = Modifier.width(16.dp))
-
+            Text(icon, fontSize = 28.sp)
+            Spacer(Modifier.width(16.dp))
             Column {
-
-                Text(
-                    text = title,
-                    color = White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = description,
-                    color = White.copy(alpha = 0.65f),
-                    fontSize = 12.sp
-                )
+                Text(title, color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(description, color = White.copy(alpha = 0.65f), fontSize = 12.sp)
             }
         }
     }
