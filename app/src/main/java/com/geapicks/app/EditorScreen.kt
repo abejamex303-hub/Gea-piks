@@ -83,6 +83,8 @@ fun EditorScreen(
     var proTemperature by remember { mutableFloatStateOf(0f) }
     var proClarity by remember { mutableFloatStateOf(0.12f) }
     var proVignette by remember { mutableFloatStateOf(0f) }
+    var perspectiveHorizontal by remember { mutableFloatStateOf(0f) }
+    var perspectiveVertical by remember { mutableFloatStateOf(0f) }
     var portraitLook by remember { mutableStateOf(PortraitLook.STUDIO) }
     var landscapeLook by remember { mutableStateOf(LandscapeLook.CANON) }
     var showOriginalPreview by remember { mutableStateOf(false) }
@@ -645,6 +647,50 @@ fun EditorScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Restablecer controles profesionales", color = EditorWhite) }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = EditorPanel),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("PERSPECTIVA Y ENCUADRE", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Corrección trapezoidal suave para edificios, objetos y documentos. Los bordes pueden quedar oscuros; ajustá con moderación.", color = EditorWhite.copy(alpha = 0.65f), fontSize = 11.sp)
+                EditorSlider("Perspectiva horizontal", perspectiveHorizontal, -1f, 1f) { perspectiveHorizontal = it }
+                EditorSlider("Perspectiva vertical", perspectiveVertical, -1f, 1f) { perspectiveVertical = it }
+                Button(
+                    onClick = {
+                        applyingRetouch = true
+                        showOriginalPreview = false
+                        message = "Corrigiendo perspectiva en el dispositivo..."
+                        scope.launch {
+                            try {
+                                val source = retouchPreview ?: backgroundPreview ?: bitmap
+                                val result = withContext(Dispatchers.Default) {
+                                    PerspectiveCorrectionEngine.apply(source, perspectiveHorizontal, perspectiveVertical)
+                                }
+                                retouchPreview = result
+                                message = "Corrección de perspectiva aplicada. Revisá los bordes y compará con el original."
+                            } catch (_: Exception) {
+                                message = "No se pudo corregir la perspectiva. La fotografía original sigue intacta."
+                            } finally {
+                                applyingRetouch = false
+                            }
+                        }
+                    },
+                    enabled = !applyingRetouch && !tutorProcessing && !saving && !removingBackground,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = EditorGold)
+                ) { Text("Aplicar corrección de perspectiva", color = EditorDark) }
+                OutlinedButton(
+                    onClick = {
+                        perspectiveHorizontal = 0f
+                        perspectiveVertical = 0f
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Centrar perspectiva", color = EditorWhite) }
             }
         }
 
