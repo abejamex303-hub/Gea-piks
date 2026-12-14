@@ -49,7 +49,10 @@ private fun centeredCrop(bitmap: Bitmap, targetRatio: Float): Rect {
         Rect(left, 0, left + width, bitmap.height)
     } else {
         val height = (bitmap.width / targetRatio).toInt().coerceIn(1, bitmap.height)
-        val top = (bitmap.height - height) / 2
+        // Prioriza la parte superior: conserva espacio sobre la cabeza,
+        // igual que el encuadre de carnet corregido en el editor.
+        val discardedHeight = bitmap.height - height
+        val top = (discardedHeight * 0.25f).toInt().coerceIn(0, discardedHeight)
         Rect(0, top, bitmap.width, top + height)
     }
 }
