@@ -48,6 +48,7 @@ fun EditorScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var editorMode by remember { mutableStateOf("automatic") }
     var brightness by remember { mutableFloatStateOf(0f) }
     var contrast by remember { mutableFloatStateOf(1f) }
     var saturation by remember { mutableFloatStateOf(1f) }
@@ -184,7 +185,37 @@ fun EditorScreen(
     ) {
         Text("EDITOR FOTOGRÁFICO", color = EditorGold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("Ajustes de imagen · Vista previa", color = EditorWhite.copy(alpha = 0.7f), fontSize = 13.sp)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { editorMode = "automatic" },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (editorMode == "automatic") EditorGold else EditorPanel
+                )
+            ) {
+                Text("✨ Automático", color = if (editorMode == "automatic") EditorDark else EditorWhite)
+            }
+            OutlinedButton(
+                onClick = { editorMode = "professional" },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (editorMode == "professional") EditorPanel else Color.Transparent
+                )
+            ) {
+                Text("🎛 Profesional", color = if (editorMode == "professional") EditorGold else EditorWhite)
+            }
+        }
+        Text(
+            if (editorMode == "automatic") "Edición guiada: Gea-piks toma las decisiones por vos."
+            else "Controles avanzados: vos decidís cada ajuste.",
+            color = EditorWhite.copy(alpha = 0.62f),
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(14.dp))
 
         Card(
             colors = CardDefaults.cardColors(containerColor = EditorPanel),
@@ -588,6 +619,7 @@ fun EditorScreen(
             }
         }
 
+        if (editorMode == "professional") {
         Card(
             colors = CardDefaults.cardColors(containerColor = EditorPanel),
             shape = RoundedCornerShape(16.dp),
@@ -692,6 +724,8 @@ fun EditorScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Centrar perspectiva", color = EditorWhite) }
             }
+        }
+
         }
 
         if (sceneIsLandscape) {
@@ -802,6 +836,7 @@ fun EditorScreen(
         }
         Text("Detección facial local. No retoca ni cambia el rostro.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
 
+        if (editorMode == "professional") {
         Spacer(Modifier.height(10.dp))
         Text("FONDO DE LA FOTOGRAFÍA", color = EditorGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text("Elegí un acabado. El recorte se realiza localmente.", color = EditorWhite.copy(alpha = 0.58f), fontSize = 11.sp)
@@ -1019,6 +1054,8 @@ fun EditorScreen(
                 enabled = !saving && !autoEnhancing,
                 modifier = Modifier.weight(1f)
             ) { Text("Restablecer", color = EditorWhite) }
+        }
+
         }
 
         Spacer(Modifier.height(12.dp))
